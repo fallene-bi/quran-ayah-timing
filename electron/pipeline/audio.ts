@@ -3,6 +3,7 @@
  * pauses par l'énergie, regroupement de la parole en morceaux à transcrire, export des versets.
  */
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import type { OutputFormat } from '../../shared/types';
 
 export const SAMPLE_RATE = 16000;
@@ -33,6 +34,54 @@ export function runFfmpeg(args: string[], signal?: AbortSignal): Promise<Buffer>
       else reject(new Error(Buffer.concat(err).toString().trim() || `ffmpeg a échoué (code ${code})`));
     });
   });
+}
+
+/** Volume perçu d'un fichier entier (EBU R128) : intensité intégrée (LUFS) et crête vraie (dBTP) */
+export interface Loudness {
+  i: number;
+  tp: number;
+}
+
+const loudnessCache = new Map<string, Loudness>();
+
+export function measureLoudness(input: string, signal?: AbortSignal): Promise<Loudness> {
+  const st = fs.statSync(input);
+  const key = [input, st.size, st.mtimeMs].join('|');
+  const hit = loudnessCache.get(key);
+  if (hit) return Promise.resolve(hit);
+  return new Promise((resolve, reject) => {
+    // loudnorm écrit sa mesure (JSON) au niveau « info » : ffmpeg est lancé sans -loglevel error
+    const proc = spawn(ffmpegPath(), ['-hide_banner', '-nostats', '-i', input, '-vn', '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { windowsHide: true });
+    const err: Buffer[] = [];
+    const abort = () => proc.kill();
+    signal?.addEventListener('abort', abort);
+    proc.stderr.on('data', (d: Buffer) => err.push(d));
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      signal?.removeEventListener('abort', abort);
+      const text = Buffer.concat(err).toString();
+      const json = text.slice(text.lastIndexOf('{'), text.lastIndexOf('}') + 1);
+      try {
+        const m = JSON.parse(json) as { input_i: string; input_tp: string };
+        const r = { i: parseFloat(m.input_i), tp: parseFloat(m.input_tp) };
+        if (!Number.isFinite(r.i) || !Number.isFinite(r.tp)) throw new Error('mesure vide');
+        loudnessCache.set(key, r);
+        resolve(r);
+      } catch {
+        reject(new Error(signal?.aborted ? 'Annulé' : `Mesure du volume impossible (code ${code})`));
+      }
+    });
+  });
+}
+
+/** Gain (dB) qui amène le fichier à `target` LUFS sans que la crête dépasse -1 dBTP */
+export function loudnessGain(l: Loudness, target = -16): number {
+  return Math.max(-20, Math.min(20, target - l.i, -1 - l.tp));
+}
+
+/** Seuil de silence (dB, mesure RMS) pour resserrer les bords : 25 dB sous le volume moyen de la voix */
+export function silenceThreshold(l: Loudness): number {
+  return Math.max(-60, Math.min(-30, l.i - 25));
 }
 
 export async function decodePcm(file: string, signal?: AbortSignal): Promise<Float32Array> {
@@ -161,6 +210,10 @@ export interface CutOptions {
   title?: string;
   album?: string;
   track?: number;
+  /** Gain appliqué (dB), pour un volume égal d'un fichier à l'autre */
+  gainDb?: number;
+  /** Resserrer les silences du début et de la fin sous ce seuil (dB RMS), en gardant 0,1 s avant la voix et 0,25 s après */
+  trimDb?: number;
 }
 
 /** Extrait [start, end] de `input` vers `output` (réencodé pour une coupe exacte à l'échantillon) */
@@ -168,7 +221,16 @@ export function cutSegment(input: string, output: string, start: number, end: nu
   const dur = Math.max(0.05, end - start);
   const fade = Math.min(o.fadeMs / 1000, dur / 4);
   const args = ['-y', '-ss', start.toFixed(3), '-t', dur.toFixed(3), '-i', input, '-vn', '-map_metadata', '-1'];
-  if (fade > 0) args.push('-af', `afade=t=in:d=${fade.toFixed(3)},afade=t=out:st=${(dur - fade).toFixed(3)}:d=${fade.toFixed(3)}`);
+  const filters: string[] = [];
+  if (o.trimDb !== undefined) {
+    // Début : silence retiré jusqu'à 0,1 s de la voix ; fin : même chose sur le signal inversé (0,25 s gardées pour la résonance).
+    // Les fondus sont posés après coup, sur les bords resserrés.
+    const trim = (keep: number) => `silenceremove=start_periods=1:start_threshold=${o.trimDb!.toFixed(1)}dB:start_silence=${keep}:detection=rms:window=0.03`;
+    const fadeIn = fade > 0 ? `,afade=t=in:d=${fade.toFixed(3)}` : '';
+    filters.push(`${trim(0.1)}${fadeIn},areverse,${trim(0.25)}${fadeIn},areverse`);
+  } else if (fade > 0) filters.push(`afade=t=in:d=${fade.toFixed(3)},afade=t=out:st=${(dur - fade).toFixed(3)}:d=${fade.toFixed(3)}`);
+  if (o.gainDb) filters.push(`volume=${o.gainDb.toFixed(2)}dB`);
+  if (filters.length) args.push('-af', filters.join(','));
   const codec: Record<OutputFormat, string[]> = {
     mp3: ['-c:a', 'libmp3lame', '-b:a', `${o.bitrate}k`, '-id3v2_version', '3'],
     m4a: ['-c:a', 'aac', '-b:a', `${o.bitrate}k`, '-movflags', '+faststart'],

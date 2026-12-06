@@ -79,3 +79,6 @@ Thumbs.db
 /dist-electron
 /release
 __pycache__/
+
+# Enregistrements de test (non distribués)
+electron/tests/audio/

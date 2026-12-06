@@ -12,6 +12,7 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 | `npm run dist` | Installateur Windows dans `release/` |
 | `npm run analyze -- <fichier> [base\|tiny] [sourate] [verset]` | Analyse en ligne de commande (sans interface) |
 | `npm run fetch:quran` | Retélécharge le texte du Coran (`electron/resources/quran.json`, déjà fourni) |
+| `npm run test:pipeline` | Tests de l'alignement (récitations synthétiques, instantanés) et de la précision sur de vraies récitations (sautés si `electron/tests/audio/` est vide) |
 | `node scripts/fetch-riwayat.mjs` | Retélécharge les textes Warsh et Qalûn (`electron/resources/quran-warsh.json`, `quran-qaloon.json`, déjà fournis) |
 
 ## Fonctionnement
@@ -23,7 +24,7 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 5. **Coupures** : dans la pause entre deux versets (0,35 s avant la reprise de la voix, au plus la moitié du silence).
 6. **Alignement fin (CTC)** quand deux versets s'enchaînent sans pause nette (aucune pause ≥ 0,45 s dans le morceau à cet endroit) : un second modèle (wav2vec2 affiné sur le Coran, `mostafanewir70/quran-recitation-ctc-onnx`, Apache 2.0, ~240 Mo) place chaque lettre dans le temps, à partir du texte connu du morceau ; la coupure est posée entre la dernière lettre du verset et la première du suivant. Si cet alignement est peu sûr, le verset est marqué « à vérifier » dans l'interface.
 7. **Minutage des mots** (en arrière-plan après l'analyse) : alignement CTC du texte exact de chaque verset sur son audio. Sert au karaoké et aux minutages par mot.
-8. **Export** par ffmpeg (MP3, M4A, OGG, WAV), **verset par verset ou mot par mot** (`085001_001.mp3`…), 3 fichiers en parallèle, vidéo MP4 par verset en option (texte surligné mot à mot, images dessinées par l'interface et assemblées par ffmpeg), nom `001001.mp3` (EveryAyah) ou autre modèle, basmala à part (`…000`), collée au verset 1 ou retirée. Fichiers de minutage au choix : JSON (versets et mots), CSV, LRC enrichi (un horodatage par mot), étiquettes Audacity ; on peut n'exporter que les minutages.
+8. **Export** par ffmpeg (MP3, M4A, OGG, WAV), **verset par verset ou mot par mot** (`085001_001.mp3`…), 3 fichiers en parallèle, vidéo MP4 par verset en option (texte surligné mot à mot, images dessinées par l'interface et assemblées par ffmpeg), nom `001001.mp3` (EveryAyah) ou autre modèle, basmala à part (`…000`), collée au verset 1 ou retirée. **Volume égal** : le fichier source est mesuré une fois (EBU R128) et le même gain est appliqué à chaque verset pour viser −16 LUFS, crête ≤ −1 dBTP (les nuances du récitateur entre versets sont gardées). **Silences resserrés** : le silence du début et de la fin de chaque verset est retiré (seuil 25 dB sous le volume moyen ; 0,1 s gardée avant la voix, 0,25 s après), fondus posés sur les bords resserrés. Fichiers de minutage au choix : JSON (versets et mots), CSV, LRC enrichi (un horodatage par mot), étiquettes Audacity ; on peut n'exporter que les minutages.
 9. **Vérification** : chaque fichier exporté est réécouté par Tarteel et comparé au verset attendu (début ou fin coupés, mots du verset voisin). Rapport : entier, à écouter (un mot douteux au bord), à corriger.
 10. **Correction automatique** : pour un verset signalé, le texte du verset précédent, du verset et du suivant est réaligné (CTC) sur l'audio qui les couvre ; ses coupures sont replacées, puis seuls les fichiers modifiés sont réexportés et revérifiés (deux tours au plus).
 
@@ -31,7 +32,7 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 
 **Réanalyse instantanée** : la transcription de chaque fichier et les calculs du modèle CTC sont gardés en cache (`%APPDATA%\quran-verse-splitter\models\transcripts` et `…\ctc`, 400 Mo au plus) ; changer de sourate imposée, de lecture ou de réglage d'alignement ne prend que quelques secondes (Al-Buruj : 95 s → 5 s).
 
-Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, lecture mot à mot (mot surligné, clic sur un mot pour l'écouter), ajustement ±0,1 s, annuler / rétablir (`Ctrl+Z` / `Ctrl+Y`), raccourcis `Espace`, `↑`/`↓`, `[`/`]`. Langues : français, arabe (de droite à gauche), anglais. Les fichiers, analyses et retouches sont enregistrés et retrouvés au lancement suivant (`%APPDATA%\quran-verse-splitter\session.json`).
+Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, lecture mot à mot (mot surligné, clic sur un mot pour l'écouter), ajustement ±0,1 s, **versets manquants** (« Placer » à la tête de lecture : le verset prend la fin ou le début du segment voisin ; ou « Absent » s'il n'est pas dans l'enregistrement), **couper** un verset à la tête de lecture (la suite devient le verset voisin manquant), **fusionner** avec le suivant, **passage suivant à écouter** (`N`, `Maj+N` pour le précédent : coupure incertaine, verset signalé par la vérification ou peu reconnu, écouté 2 s de part et d'autre de la coupure en cause), annuler / rétablir (`Ctrl+Z` / `Ctrl+Y`), raccourcis `Espace`, `↑`/`↓`, `[`/`]`. Langues : français, arabe (de droite à gauche), anglais. Les fichiers, analyses et retouches sont enregistrés et retrouvés au lancement suivant (`%APPDATA%\quran-verse-splitter\session.json`).
 
 ## Précision mesurée
 
@@ -70,6 +71,7 @@ Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (mod
 | `electron/pipeline/verify.ts` | Vérification des fichiers exportés (retranscription + comparaison) |
 | `electron/pipeline/quran.ts` | Texte du Coran normalisé |
 | `electron/cli.ts`, `electron/eval.ts` | Outils : analyse en ligne de commande, mesure de précision |
+| `electron/tests/` | Tests `node:test` : alignement synthétique, export, précision (minutages de référence dans `fixtures/`) |
 | `shared/types.ts` | Types communs Electron / Angular |
 | `src/app/services/splitter.service.ts` | État de l'interface : fichiers, réglages, session enregistrée, historique annuler/rétablir |
 | `src/app/services/video-frames.ts` | Images des vidéos (texte arabe mis en forme par le navigateur) |

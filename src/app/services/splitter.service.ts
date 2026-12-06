@@ -56,6 +56,8 @@ export interface FileJob {
   fixed?: string[];
   /** Vidéos écrites */
   videoCount?: number;
+  /** Versets marqués absents de l'enregistrement (« sourate:verset ») : ne sont plus signalés comme manquants */
+  absent?: string[];
   wordFiles?: number;
 }
 
@@ -83,6 +85,8 @@ const DEFAULTS: Settings = {
     timings: ['json'],
     verify: true,
     autoFix: true,
+    loudness: true,
+    trim: true,
     unit: 'verse',
     video: false,
   },
@@ -392,6 +396,18 @@ export class SplitterService {
     this.historyVersion.update((v) => v + 1);
   }
 
+  /** Marque des versets absents de l'enregistrement (ou retire la marque) */
+  setAbsent(id: string, keys: string[], on: boolean) {
+    const job = this.get(id);
+    if (!job) return;
+    const set = new Set(job.absent ?? []);
+    for (const k of keys) {
+      if (on) set.add(k);
+      else set.delete(k);
+    }
+    this.patch(id, { absent: set.size ? [...set] : undefined });
+  }
+
   resetVerses(id: string) {
     const job = this.get(id);
     if (job?.result) this.setVerses(id, job.result.verses.map((v) => ({ ...v })));
@@ -508,7 +524,7 @@ export class SplitterService {
       reference: v.ayah === 0 ? `${v.surah} · basmala` : `${v.surah}:${v.ayah}`,
     });
     const target = out ?? `${job.exportDir ?? this.settings().export.outDir}/videos/${String(v.surah).padStart(3, '0')}${String(v.ayah).padStart(3, '0')}.mp4`;
-    return this.api.renderVideo({ id, path: job.path, verse: v, frames, out: target });
+    return this.api.renderVideo({ id, path: job.path, verse: v, frames, out: target, loudness: this.settings().export.loudness });
   }
 
   async exportAll() {

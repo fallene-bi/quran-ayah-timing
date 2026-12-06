@@ -625,6 +625,90 @@
   }
 }
 
+// Versets manquants : un bouton « Placer » et « Absent » par verset
+.missing-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.missing-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.miss-chip {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--warn-ink) 30%, transparent);
+  border-radius: 8px;
+  background: var(--surface-raised);
+
+  strong {
+    padding: 4px 8px;
+    font-size: 12.5px;
+  }
+
+  button {
+    min-height: 30px;
+    padding: 0 9px;
+    border: 0;
+    border-inline-start: 1px solid color-mix(in srgb, var(--warn-ink) 22%, transparent);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--warn-ink);
+    background: transparent;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--warn-bg);
+    }
+  }
+}
+
+.link-btn {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.05);
+  }
+}
+
+.absent-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 12px;
+  padding: 0 4px;
+  font-size: 13px;
+}
+
+kbd {
+  margin-inline-start: 6px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
 // ——— Versets ———
 
 .verses-card {

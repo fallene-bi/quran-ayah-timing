@@ -220,9 +220,31 @@
             </section>
 
             @if (missing().length) {
-              <div class="warning">
+              <div class="warning missing-box">
                 <ion-icon name="alert-circle-outline"></ion-icon>
-                <span>{{ t('missing.text', { list: missing().slice(0, 12).join(', ') + (missing().length > 12 ? '…' : '') }) }}</span>
+                <div class="missing-body">
+                  <span>{{ t('missing.hint') }}</span>
+                  <div class="missing-list">
+                    @for (key of missing().slice(0, 16); track key) {
+                      <span class="miss-chip">
+                        <strong class="num">{{ key }}</strong>
+                        <button type="button" (click)="place(key)" [title]="t('missing.placeHelp', { key })">{{ t('missing.place') }}</button>
+                        <button type="button" (click)="setAbsent(key, true)" [title]="t('missing.absentHelp')">{{ t('missing.absent') }}</button>
+                      </span>
+                    }
+                    @if (missing().length > 16) {
+                      <span class="muted">+{{ missing().length - 16 }}</span>
+                    }
+                    <button type="button" class="link-btn" (click)="setAbsent(missing(), true)">{{ t('missing.allAbsent') }}</button>
+                  </div>
+                </div>
+              </div>
+            }
+            @if (j.absent?.length) {
+              <div class="absent-line muted">
+                <ion-icon name="eye-off-outline"></ion-icon>
+                <span>{{ t('missing.absentCount', { n: j.absent!.length }) }}</span>
+                <button type="button" class="link-btn" (click)="clearAbsent()">{{ t('missing.undoAbsent') }}</button>
               </div>
             }
 
@@ -231,10 +253,11 @@
               <div class="list-tools">
                 <h3>{{ t('panel.verses') }}</h3>
                 <span class="muted">{{ verses().length }}</span>
-                @if (toCheck().length) {
-                  <ion-button size="small" fill="clear" class="check-btn" (click)="nextCheck()">
-                    <ion-icon slot="start" name="alert-circle-outline"></ion-icon>
-                    {{ t('list.toCheck', { n: toCheck().length }) }}
+                @if (problems().length) {
+                  <ion-button size="small" fill="clear" class="check-btn" (click)="nextProblem()" [title]="t('list.problemsHelp')">
+                    <ion-icon slot="start" name="play-forward-outline"></ion-icon>
+                    {{ problemRank() ? t('list.problemAt', { k: problemRank(), n: problems().length }) : t('list.problems', { n: problems().length }) }}
+                    <kbd>N</kbd>
                   </ion-button>
                 } @else if (verses().length) {
                   <span class="all-good"><ion-icon name="checkmark-circle"></ion-icon>{{ t('list.allGood') }}</span>
@@ -288,6 +311,9 @@
                         } @else if (v.method === 'ctc') {
                           <span class="badge" data-level="ctc" [title]="methodLabel(v)">CTC</span>
                         }
+                        @if (v.manual) {
+                          <span class="badge" data-level="ctc" [title]="t('verse.manualHelp')">{{ t('verse.manual') }}</span>
+                        }
                         @if (j.fixed?.includes(v.surah + ':' + v.ayah)) {
                           <span class="badge" data-level="good">{{ t('verify.fixedBadge') }}</span>
                         }
@@ -314,6 +340,12 @@
                         } @else {
                           <ion-icon slot="icon-only" name="videocam-outline"></ion-icon>
                         }
+                      </ion-button>
+                      <ion-button fill="clear" color="medium" class="icon-only" (click)="splitVerse(i, $event)" [attr.aria-label]="t('verse.split')" [title]="t('verse.split')">
+                        <ion-icon slot="icon-only" name="cut-outline"></ion-icon>
+                      </ion-button>
+                      <ion-button fill="clear" color="medium" class="icon-only" [disabled]="!canMerge(i)" (click)="mergeNext(i, $event)" [attr.aria-label]="t('verse.merge')" [title]="t('verse.merge')">
+                        <ion-icon slot="icon-only" name="git-merge-outline"></ion-icon>
                       </ion-button>
                       <ion-button fill="clear" color="medium" class="icon-only" (click)="removeVerse(i, $event)" [attr.aria-label]="t('verse.remove')" [title]="t('verse.remove')">
                         <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
@@ -407,6 +439,12 @@
                 </ion-toggle>
                 <ion-toggle [checked]="s.settings().export.video" (ionChange)="s.updateExport({ video: $event.detail.checked })" justify="space-between">
                   {{ t('export.video') }}
+                </ion-toggle>
+                <ion-toggle [checked]="s.settings().export.loudness" [disabled]="!s.settings().export.audio" (ionChange)="s.updateExport({ loudness: $event.detail.checked })" justify="space-between" [title]="t('export.loudnessHelp')">
+                  {{ t('export.loudness') }}
+                </ion-toggle>
+                <ion-toggle [checked]="s.settings().export.trim" [disabled]="!s.settings().export.audio || s.settings().export.unit === 'word'" (ionChange)="s.updateExport({ trim: $event.detail.checked })" justify="space-between" [title]="t('export.trimHelp')">
+                  {{ t('export.trim') }}
                 </ion-toggle>
               </div>
 

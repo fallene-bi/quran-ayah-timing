@@ -16,6 +16,10 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
+  cutOutline,
+  gitMergeOutline,
+  playForwardOutline,
+  eyeOffOutline,
   addOutline,
   alertCircleOutline,
   checkmarkCircle,
@@ -119,31 +123,53 @@ export class HomePage implements OnDestroy {
     const meta = this.s.surahs();
     if (!vs.length || !meta.length) return [] as string[];
     const have = new Set(vs.map((v) => `${v.surah}:${v.ayah}`));
+    const absent = new Set(this.job()?.absent ?? []);
     const out: string[] = [];
     const first = vs[0];
     const last = vs[vs.length - 1];
     for (let s = first.surah; s <= last.surah; s++) {
       const from = s === first.surah ? Math.max(1, first.ayah) : 1;
       const to = s === last.surah ? last.ayah : meta[s - 1].ayahs;
-      for (let a = from; a <= to; a++) if (!have.has(`${s}:${a}`)) out.push(`${s}:${a}`);
+      for (let a = from; a <= to; a++) if (!have.has(`${s}:${a}`) && !absent.has(`${s}:${a}`)) out.push(`${s}:${a}`);
     }
     return out;
   });
 
-  /** Versets dont la coupure de début est à vérifier à l'oreille */
-  readonly toCheck = computed(() => this.verses().map((v, i) => (v.check ? i : -1)).filter((i) => i >= 0));
+  /**
+   * Passages à écouter, dans l'ordre du fichier : verset signalé par la vérification (non corrigé),
+   * coupure de début incertaine, ou verset peu reconnu. `at` : où écouter (autour du début, de la fin, ou tout le verset).
+   */
+  readonly problems = computed(() => {
+    const flagged = new Map((this.job()?.verify ?? []).filter((x) => x.status !== 'ok').map((x) => [`${x.surah}:${x.ayah}`, x]));
+    const out: { i: number; at: 'start' | 'end' | 'whole' }[] = [];
+    this.verses().forEach((v, i) => {
+      const item = flagged.get(`${v.surah}:${v.ayah}`);
+      if (item) {
+        const k = item.issues.map((x) => x.k);
+        const at = k.includes('startCut') || k.includes('startPrev') ? 'start' : k.includes('endCut') || k.includes('endNext') ? 'end' : 'whole';
+        out.push({ i, at });
+      } else if (v.check) out.push({ i, at: 'start' });
+      else if (v.confidence < 0.5 && !v.manual) out.push({ i, at: 'whole' });
+    });
+    return out;
+  });
 
-  /** Écoute la prochaine coupure à vérifier (2 s avant, pour entendre le passage d'un verset à l'autre) */
-  nextCheck() {
-    const list = this.toCheck();
+  /** Rang (1…n) du passage choisi parmi les passages à écouter, 0 s'il n'en fait pas partie */
+  readonly problemRank = computed(() => this.problems().findIndex((p) => p.i === this.selectedVerse()) + 1);
+
+  /** Saute au passage suivant (ou précédent) et l'écoute : 2 s de part et d'autre de la coupure en cause */
+  nextProblem(dir: 1 | -1 = 1) {
+    const list = this.problems();
     if (!list.length) return;
-    const i = list.find((k) => k > this.selectedVerse()) ?? list[0];
-    const v = this.verses()[i];
+    const cur = this.selectedVerse();
+    const p = dir > 0 ? (list.find((x) => x.i > cur) ?? list[0]) : ([...list].reverse().find((x) => x.i < cur) ?? list[list.length - 1]);
+    const v = this.verses()[p.i];
     const a = this.audio;
-    this.selectVerse(i);
-    if (!a) return;
-    a.currentTime = Math.max(0, v.start - 2);
-    this.stopAt = v.start + 2;
+    if (p.at === 'whole' || !a) return this.playVerse(p.i);
+    this.selectVerse(p.i);
+    const edge = p.at === 'start' ? v.start : v.end;
+    a.currentTime = Math.max(0, edge - 2);
+    this.stopAt = edge + 2;
     void a.play();
   }
 
@@ -248,6 +274,10 @@ export class HomePage implements OnDestroy {
 
   constructor() {
     addIcons({
+      cutOutline,
+      gitMergeOutline,
+      playForwardOutline,
+      eyeOffOutline,
       arrowUndoOutline,
       arrowRedoOutline,
       warningOutline,
@@ -563,6 +593,102 @@ export class HomePage implements OnDestroy {
     this.selectedVerse.set(Math.min(index, this.verses().length - 1));
   }
 
+  // ——— Versets manquants : placer, couper, fusionner, marquer absent ———
+
+  private order = (v: { surah: number; ayah: number }) => v.surah * 1000 + v.ayah;
+
+  /**
+   * Place le verset `key` (absent de la liste) à la tête de lecture : il prend la fin du segment qui la contient
+   * (s'il vient juste après lui) ou son début (s'il vient juste avant), ou le trou entre deux segments.
+   * Rend faux si l'ordre des versets ne le permet pas à cet endroit.
+   */
+  placeMissing(key: string, t = this.time()): boolean {
+    const [surah, ayah] = key.split(':').map(Number);
+    const k = surah * 1000 + ayah;
+    const vs = this.verses();
+    const fresh = (start: number, end: number): VerseSegment => ({ surah, ayah, start, end, confidence: 0, heard: '', manual: true });
+    let plan: ((list: VerseSegment[]) => number) | null = null;
+    const i = vs.findIndex((v) => t > v.start + 0.1 && t < v.end - 0.1);
+    if (i >= 0) {
+      const v = vs[i];
+      const prev = vs[i - 1];
+      const next = vs[i + 1];
+      if (this.order(v) < k && (!next || k < this.order(next)))
+        plan = (list) => {
+          list.splice(i + 1, 0, fresh(t, list[i].end));
+          list[i].end = t;
+          return i + 1;
+        };
+      else if (this.order(v) > k && (!prev || this.order(prev) < k))
+        plan = (list) => {
+          list.splice(i, 0, fresh(list[i].start, t));
+          list[i + 1].start = t;
+          return i;
+        };
+    } else {
+      const j = vs.findIndex((v) => v.start >= t);
+      const prev = j < 0 ? vs[vs.length - 1] : vs[j - 1];
+      const next = j < 0 ? undefined : vs[j];
+      if (prev && next && this.order(prev) < k && k < this.order(next) && next.start - prev.end > 0.2)
+        plan = (list) => {
+          list.splice(j, 0, fresh(prev.end, next.start));
+          return j;
+        };
+    }
+    if (!plan) return false;
+    let at = -1;
+    this.update((list) => (at = plan!(list)));
+    this.setAbsent(key, false);
+    this.selectVerse(at);
+    return true;
+  }
+
+  place(key: string) {
+    if (!this.placeMissing(key)) void this.notify(this.t('toast.placeFail', { key }));
+  }
+
+  /** Coupe le verset à la tête de lecture : la partie coupée devient le verset voisin manquant (suivant, sinon précédent) */
+  splitVerse(index: number, e: Event) {
+    e.stopPropagation();
+    const v = this.verses()[index];
+    const t = this.time();
+    if (!v) return;
+    if (t <= v.start + 0.1 || t >= v.end - 0.1) return void this.notify(this.t('toast.splitOutside'));
+    const have = new Set(this.verses().map((x) => `${x.surah}:${x.ayah}`));
+    const count = this.s.surahs()[v.surah - 1]?.ayahs ?? 0;
+    const next = `${v.surah}:${v.ayah + 1}`;
+    const prev = `${v.surah}:${v.ayah - 1}`;
+    if (v.ayah + 1 <= count && !have.has(next)) this.placeMissing(next, t);
+    else if (v.ayah > 1 && !have.has(prev)) this.placeMissing(prev, t);
+    else void this.notify(this.t('toast.splitNoRoom'));
+  }
+
+  /** Fusionne le verset avec le suivant (même sourate) : le verset suivant redevient manquant */
+  mergeNext(index: number, e: Event) {
+    e.stopPropagation();
+    if (!this.canMerge(index)) return;
+    this.update((list) => {
+      list[index].end = list[index + 1].end;
+      list.splice(index + 1, 1);
+    });
+    this.selectVerse(index);
+  }
+
+  canMerge(index: number): boolean {
+    const vs = this.verses();
+    return !!vs[index + 1] && vs[index + 1].surah === vs[index].surah;
+  }
+
+  setAbsent(key: string | string[], on: boolean) {
+    const j = this.job();
+    if (j) this.s.setAbsent(j.id, Array.isArray(key) ? key : [key], on);
+  }
+
+  clearAbsent() {
+    const j = this.job();
+    if (j?.absent?.length) this.s.setAbsent(j.id, j.absent, false);
+  }
+
   reset() {
     const j = this.job();
     if (j) this.s.resetVerses(j.id);
@@ -634,6 +760,9 @@ export class HomePage implements OnDestroy {
       this.playVerse(Math.max(0, i - 1));
     } else if (e.key === 'Enter' && i >= 0) {
       this.playVerse(i);
+    } else if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      this.nextProblem(e.shiftKey ? -1 : 1);
     } else if (e.key === '[' && i >= 0) {
       this.moveEdge(i, 'start', this.time());
     } else if (e.key === ']' && i >= 0) {

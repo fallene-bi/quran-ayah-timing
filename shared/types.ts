@@ -36,6 +36,8 @@ export interface VerseSegment {
   method?: 'pause' | 'ctc' | 'estimate';
   /** Coupure de début à vérifier à l'oreille (les deux méthodes ne sont pas d'accord) */
   check?: boolean;
+  /** Segment ajouté à la main (verset manquant placé, ou verset coupé en deux) */
+  manual?: boolean;
   /** Ce que le modèle a entendu sur les morceaux de ce verset */
   heard: string;
   /** Minutage de chaque mot (alignement forcé CTC), calculé après l'analyse */
@@ -112,6 +114,8 @@ export interface VideoRequest {
   /** Images PNG (base64, sans en-tête data:) et instant de début de chacune, relatif au verset */
   frames: { png: string; at: number }[];
   out: string;
+  /** Même gain que l'export audio (volume égal, -16 LUFS) */
+  loudness?: boolean;
 }
 
 /** Session enregistrée : fichiers, analyses et retouches, retrouvés au prochain lancement */
@@ -172,6 +176,10 @@ export interface ExportOptions {
   unit: ExportUnit;
   /** Écrire aussi une vidéo par verset (texte surligné mot à mot) */
   video: boolean;
+  /** Volume égal : tout le fichier source amené à -16 LUFS (même gain pour chaque verset), crête ≤ -1 dBTP */
+  loudness: boolean;
+  /** Resserrer les silences du début et de la fin de chaque verset (0,1 s gardée avant la voix, 0,25 s après) */
+  trim: boolean;
 }
 
 export interface ExportRequest {

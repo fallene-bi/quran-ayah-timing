@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ExportRequest, ExportResult, ProgressExtra, SurahMeta, TimingFormat, VerseSegment } from '../shared/types';
-import { cutSegment } from './pipeline/audio';
+import { cutSegment, loudnessGain, measureLoudness, silenceThreshold, type Loudness } from './pipeline/audio';
 
 const pad = (n: number) => String(n).padStart(3, '0');
 
@@ -93,6 +93,14 @@ export async function exportVerses(
 
   let wordFiles = 0;
   if (o.audio) {
+    // Une seule mesure pour tout le fichier : les versets gardent entre eux les nuances du récitateur
+    let level: Loudness | null = null;
+    if (pieces.length && (o.loudness || o.trim)) {
+      progress(0, 'Mesure du volume');
+      level = await measureLoudness(req.path).catch(() => null);
+    }
+    const gainDb = level && o.loudness ? loudnessGain(level) : undefined;
+    const trimDb = level && o.trim ? silenceThreshold(level) : undefined;
     let done = 0;
     let index = 0;
     const work = async () => {
@@ -107,6 +115,9 @@ export async function exportVerses(
           title: p.title,
           album: m ? `${pad(m.n)} ${m.en}` : undefined,
           track: p.word ?? (p.v.ayah || undefined),
+          gainDb,
+          // Un mot est déjà coupé au plus près : pas de resserrement
+          trimDb: p.word ? undefined : trimDb,
         });
         if (p.word) wordFiles++;
         else files.push({ file: p.out, surah: p.v.surah, ayah: p.v.ayah, withBasmala: !!p.v.withBasmala });

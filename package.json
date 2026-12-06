@@ -21,7 +21,8 @@
     "electron": "ng build && npm run build:electron && electron .",
     "dist": "ng build && npm run build:electron && electron-builder --win",
     "fetch:quran": "node scripts/fetch-quran.mjs",
-    "analyze": "npm run build:electron && node dist-electron/electron/cli.js"
+    "analyze": "npm run build:electron && node dist-electron/electron/cli.js",
+    "test:pipeline": "npm run build:electron && node --test --test-concurrency=1 \"dist-electron/electron/tests/*.test.js\""
   },
   "private": true,
   "dependencies": {

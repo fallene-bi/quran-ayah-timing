@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { VideoRequest } from '../shared/types';
-import { runFfmpeg } from './pipeline/audio';
+import { loudnessGain, measureLoudness, runFfmpeg } from './pipeline/audio';
 
 export async function renderVideo(req: VideoRequest): Promise<string> {
   const v = req.verse;
@@ -27,6 +27,8 @@ export async function renderVideo(req: VideoRequest): Promise<string> {
     const list = path.join(tmp, 'frames.txt');
     fs.writeFileSync(list, lines.join('\n'), 'utf8');
     fs.mkdirSync(path.dirname(req.out), { recursive: true });
+    const level = req.loudness ? await measureLoudness(req.path).catch(() => null) : null;
+    const volume = level ? ['-af', `volume=${loudnessGain(level).toFixed(2)}dB`] : [];
     await runFfmpeg([
       '-y',
       '-f', 'concat', '-safe', '0', '-i', list,
@@ -34,6 +36,7 @@ export async function renderVideo(req: VideoRequest): Promise<string> {
       '-map', '0:v', '-map', '1:a',
       '-vf', 'fps=30,format=yuv420p',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-tune', 'stillimage',
+      ...volume,
       '-c:a', 'aac', '-b:a', '160k',
       '-t', length.toFixed(3),
       '-movflags', '+faststart',
