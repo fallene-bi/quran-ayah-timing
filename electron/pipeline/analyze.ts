@@ -2,7 +2,10 @@
 import type { AnalysisResult, AnalyzeOptions, ProgressExtra } from '../../shared/types';
 import { buildChunks, decodePcm, frameEnergy, peaks, SAMPLE_RATE, speechRegions } from './audio';
 import { alignAll, type AlignResult, type Transcribed } from './align';
-import { CTC_FRAME, forcedAlign, loadCtc, runCached } from './ctc';
+import { CTC_FRAME, forcedAlign, loadCtc, runCached, type CtcAlignment } from './ctc';
+
+/** Demi-largeur (s) de l'extrait passé au modèle CTC autour d'une frontière estimée */
+const CTC_WINDOW = +(process.env['CTC_WINDOW'] ?? 4);
 import { quietestPoint } from './audio';
 import type { QuranText } from './quran';
 import { loadAsr, transcribe } from './asr';
@@ -127,43 +130,95 @@ async function refineWithCtc(a: AlignResult, items: Transcribed[], q: QuranText,
   }
   const byChunk = new Map<number, typeof a.internal>();
   for (const b of a.internal) (byChunk.get(b.chunk) ?? byChunk.set(b.chunk, []).get(b.chunk)!).push(b);
+
+  /** Alignement des lettres sur un extrait, ou null s'il est peu sûr */
+  const alignOn = async (from: number, to: number, qs: number, qe: number, freeEdges: boolean) => {
+    const em = await runCached(rt, pcm.slice(from, to), ctx.cacheDir);
+    const al = forcedAlign(rt, em, q, qs, qe, freeEdges);
+    // Alignement sûr : lettres bien reconnues en moyenne, peu de lettres sautées
+    return al && al.score > -2.5 && al.skipped <= Math.max(2, (qe - qs) / 8) ? al : null;
+  };
+
+  /**
+   * Coupure entre la fin du mot `b.word - 1` et le début du mot `b.word`, d'après un alignement dont
+   * la trame 0 est à `offset` (s). `edge` : marge exigée (s) entre les deux mots et les bords de l'extrait.
+   */
+  const cutFrom = (al: CtcAlignment, qs: number, b: (typeof a.internal)[number], offset: number, edge: number) => {
+    const end = al.words[b.word - 1 - qs];
+    const start = al.words[b.word - qs];
+    if (!end || !start || end.end < 0 || start.start < 0 || start.start < end.end) return null;
+    if (edge && (end.start * CTC_FRAME < edge || (al.frames - start.end) * CTC_FRAME < edge)) return null;
+    const t0 = offset + (end.end + 1) * CTC_FRAME;
+    const t1 = offset + start.start * CTC_FRAME;
+    // Même règle que pour les pauses : 0,35 s de silence avant la voix (au plus la moitié du silence),
+    // calée sur le point le plus calme tout proche ; sans silence, entre les deux lettres
+    const gap = t1 - t0;
+    const target = t1 - Math.min(gap / 2, 0.35);
+    return gap > 0.1 ? quietestPoint(db, Math.max(t0, target - 0.08), Math.min(t1, target + 0.08)) : (t0 + t1) / 2;
+  };
+
+  const apply = (b: (typeof a.internal)[number], cut: number, score: number) => {
+    const v = a.verses[b.verse];
+    const prev = a.verses[b.verse - 1];
+    const old = v.start;
+    if (process.env['QVS_DEBUG']) (v as unknown as Record<string, number>)['estimated'] = old;
+    v.method = 'ctc';
+    // Désaccord avec l'estimation alors que le CTC est seulement moyennement sûr : à vérifier
+    if (Math.abs(cut - old) > 0.6 && score < -0.8) v.check = true;
+    const shared = prev && Math.abs(prev.end - old) < 0.002;
+    v.start = Math.round(cut * 1000) / 1000;
+    if (shared) prev.end = v.start;
+  };
+
   let done = 0;
   for (const [c, list] of byChunk) {
     if (ctx.signal.aborted) throw new Error('Annulé');
     const mt = a.matches[c];
     const chunk = items[c].chunk;
     if (!mt) continue;
-    const offset = Math.max(0, chunk.start - 0.1);
-    const from = Math.floor(offset * SAMPLE_RATE);
-    const to = Math.min(pcm.length, Math.ceil((chunk.end + 0.1) * SAMPLE_RATE));
-    const em = await runCached(rt, pcm.slice(from, to), ctx.cacheDir);
-    const al = forcedAlign(rt, em, q, mt.qs, mt.qe);
-    // Alignement sûr : lettres bien reconnues en moyenne, peu de lettres sautées
-    const reliable = !!al && al.score > -2.5 && al.skipped <= Math.max(2, (mt.qe - mt.qs) / 8);
-    for (const b of list) {
-      const v = a.verses[b.verse];
-      const prev = a.verses[b.verse - 1];
-      const end = al?.words[b.word - 1 - mt.qs];
-      const start = al?.words[b.word - mt.qs];
-      if (!reliable || !end || !start || end.end < 0 || start.start < 0 || start.start < end.end) {
-        v.check = true;
-        continue;
+    const lo = Math.max(0, chunk.start - 0.1);
+    const hi = Math.min(pcm.length / SAMPLE_RATE, chunk.end + 0.1);
+
+    // 1. Fenêtre de ±CTC_WINDOW s autour de chaque frontière estimée (fenêtres voisines fusionnées) : le modèle
+    //    CTC coûte ~0,7 s par seconde d'audio, le morceau entier (jusqu'à 24 s) n'est passé qu'en dernier recours.
+    const left: typeof list = [];
+    const windows: { from: number; to: number; list: typeof list }[] = [];
+    for (const b of [...list].sort((x, y) => a.verses[x.verse].start - a.verses[y.verse].start)) {
+      const est = a.verses[b.verse].start;
+      const from = Math.max(lo, est - CTC_WINDOW);
+      const to = Math.min(hi, est + CTC_WINDOW);
+      const last = windows[windows.length - 1];
+      if (last && from <= last.to) {
+        last.to = to;
+        last.list.push(b);
+      } else windows.push({ from, to, list: [b] });
+    }
+    const covered = windows.reduce((sum, w) => sum + w.to - w.from, 0);
+    if (covered > 0.7 * (hi - lo)) left.push(...list);
+    else
+      for (const w of windows) {
+        const words = w.list.map((b) => b.word);
+        // Texte un peu plus large que l'extrait (bords libres) : ~3 mots par seconde au plus de chaque côté
+        const span = Math.ceil(CTC_WINDOW * 3);
+        const qs = Math.max(mt.qs, Math.min(...words) - span);
+        const qe = Math.min(mt.qe, Math.max(...words) + span);
+        const al = await alignOn(Math.floor(w.from * SAMPLE_RATE), Math.ceil(w.to * SAMPLE_RATE), qs, qe, true);
+        for (const b of w.list) {
+          const cut = al && cutFrom(al, qs, b, w.from, 0.5);
+          // Coupure plausible : près de l'estimation (le texte entendu situe déjà la frontière à quelques secondes près)
+          if (cut != null && Math.abs(cut - a.verses[b.verse].start) < CTC_WINDOW - 1) apply(b, cut, al!.score);
+          else left.push(b);
+        }
       }
-      const t0 = offset + (end.end + 1) * CTC_FRAME;
-      const t1 = offset + start.start * CTC_FRAME;
-      // Même règle que pour les pauses : 0,35 s de silence avant la voix (au plus la moitié du silence),
-      // calée sur le point le plus calme tout proche ; sans silence, entre les deux lettres
-      const gap = t1 - t0;
-      const target = t1 - Math.min(gap / 2, 0.35);
-      const cut = gap > 0.1 ? quietestPoint(db, Math.max(t0, target - 0.08), Math.min(t1, target + 0.08)) : (t0 + t1) / 2;
-      const old = v.start;
-      if (process.env['QVS_DEBUG']) (v as unknown as Record<string, number>)['estimated'] = old;
-      v.method = 'ctc';
-      // Désaccord avec l'estimation alors que le CTC est seulement moyennement sûr : à vérifier
-      if (Math.abs(cut - old) > 0.6 && al!.score < -0.8) v.check = true;
-      const shared = prev && Math.abs(prev.end - old) < 0.002;
-      v.start = Math.round(cut * 1000) / 1000;
-      if (shared) prev.end = v.start;
+
+    // 2. Morceau entier, texte exact du morceau (méthode d'origine)
+    if (left.length) {
+      const al = await alignOn(Math.floor(lo * SAMPLE_RATE), Math.ceil(hi * SAMPLE_RATE), mt.qs, mt.qe, false);
+      for (const b of left) {
+        const cut = al && cutFrom(al, mt.qs, b, lo, 0);
+        if (cut == null) a.verses[b.verse].check = true;
+        else apply(b, cut, al!.score);
+      }
     }
     done++;
     ctx.progress('ctc', 0.3 + (0.7 * done) / byChunk.size, `Alignement fin ${done}/${byChunk.size}`, { count: [done, byChunk.size] });

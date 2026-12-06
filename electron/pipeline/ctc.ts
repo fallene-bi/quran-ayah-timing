@@ -105,8 +105,17 @@ const SKIP_PENALTY = -9;
 /**
  * Viterbi CTC sur les lettres des mots [from, to) du Coran. États : blanc / lettre alternés ;
  * une lettre peut être sautée (pénalité) pour tolérer une différence d'orthographe.
+ * `freeEdges` : l'extrait peut commencer et finir n'importe où dans le texte (fenêtre audio découpée
+ * au milieu de la récitation, texte fourni un peu plus large) ; les mots hors de l'extrait restent à -1.
  */
-export function forcedAlign(rt: CtcRuntime, em: { logp: Float32Array; frames: number; vocab: number }, q: QuranText, from: number, to: number): CtcAlignment | null {
+export function forcedAlign(
+  rt: CtcRuntime,
+  em: { logp: Float32Array; frames: number; vocab: number },
+  q: QuranText,
+  from: number,
+  to: number,
+  freeEdges = false,
+): CtcAlignment | null {
   const letters: { tokens: number[]; word: number }[] = [];
   for (let k = from; k < to; k++) {
     for (const ch of q.words[k].w) {
@@ -117,7 +126,7 @@ export function forcedAlign(rt: CtcRuntime, em: { logp: Float32Array; frames: nu
   const L = letters.length;
   const F = em.frames;
   const V = em.vocab;
-  if (!L || F < L) return null;
+  if (!L || (!freeEdges && F < L)) return null;
   // Probabilité de chaque état (blanc commun, lettres) à chaque trame
   const blank = new Float32Array(F);
   const letter = new Float32Array(F * L);
@@ -134,8 +143,11 @@ export function forcedAlign(rt: CtcRuntime, em: { logp: Float32Array; frames: nu
   let prev = new Float64Array(S).fill(-Infinity);
   let cur = new Float64Array(S);
   const back = new Uint8Array(F * S); // 0 rester, 1 depuis s-1, 2 depuis s-2, 3 depuis s-3, 4 depuis s-4
-  prev[0] = emit(0, 0);
-  prev[1] = emit(0, 1);
+  if (freeEdges) for (let s = 0; s < S; s++) prev[s] = emit(0, s);
+  else {
+    prev[0] = emit(0, 0);
+    prev[1] = emit(0, 1);
+  }
   for (let f = 1; f < F; f++) {
     for (let s = 0; s < S; s++) {
       let best = prev[s];
@@ -156,6 +168,7 @@ export function forcedAlign(rt: CtcRuntime, em: { logp: Float32Array; frames: nu
     [prev, cur] = [cur, prev];
   }
   let s = prev[S - 1] >= prev[S - 2] ? S - 1 : S - 2;
+  if (freeEdges) for (let k = 0; k < S; k++) if (prev[k] > prev[s]) s = k;
   const firstFrame = new Int32Array(L).fill(-1);
   const lastFrame = new Int32Array(L).fill(-1);
   let total = 0;
