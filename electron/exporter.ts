@@ -53,33 +53,72 @@ export async function exportVerses(
   const verses = applyBasmala(req.verses, o.basmala).filter((v) => v.end - v.start > 0.05);
   const files: ExportResult['files'] = [];
   const names = new Map<Exported, string>();
-  for (const v of verses) names.set(v, `${fileName(o.pattern, v, meta[v.surah - 1], req.path)}.${o.format}`);
+  const bases: Record<string, string> = {};
+  for (const v of verses) {
+    const base = fileName(o.pattern, v, meta[v.surah - 1], req.path);
+    bases[`${v.surah}:${v.ayah}`] = base;
+    names.set(v, o.unit === 'word' ? `${base}_${pad(1)}.${o.format}` : `${base}.${o.format}`);
+  }
+  const only = req.only ? new Set(req.only) : null;
+  const todo = verses.filter((v) => !only || only.has(`${v.surah}:${v.ayah}`));
+
+  /** Un morceau à découper : un verset entier, ou un mot */
+  interface Piece {
+    v: Exported;
+    out: string;
+    start: number;
+    end: number;
+    title: string;
+    word?: number;
+  }
+  const pieces: Piece[] = [];
+  for (const v of todo) {
+    const m = meta[v.surah - 1];
+    const label = v.ayah === 0 ? `${m?.en ?? v.surah} — Basmala` : `${m?.en ?? v.surah} ${v.surah}:${v.ayah}`;
+    if (o.unit !== 'word') {
+      pieces.push({ v, out: path.join(dir, names.get(v)!), start: v.start, end: v.end, title: label });
+      continue;
+    }
+    // Mot par mot : chaque mot va du milieu du silence qui le précède au milieu de celui qui le suit
+    const ws = v.words ?? [];
+    ws.forEach((w, k) => {
+      const prev = ws[k - 1];
+      const next = ws[k + 1];
+      const start = prev ? Math.max((prev.end + w.start) / 2, w.start - 0.15) : Math.max(v.start, w.start - 0.15);
+      const end = next ? Math.min((w.end + next.start) / 2, w.end + 0.25) : Math.min(v.end, w.end + 0.25);
+      if (end - start < 0.05) return;
+      pieces.push({ v, out: path.join(dir, `${bases[`${v.surah}:${v.ayah}`]}_${pad(k + 1)}.${o.format}`), start, end, title: `${label} · ${k + 1} ${w.w}`, word: k + 1 });
+    });
+  }
+
+  let wordFiles = 0;
   if (o.audio) {
     let done = 0;
     let index = 0;
     const work = async () => {
-      while (index < verses.length) {
-        const v = verses[index++];
-        const m = meta[v.surah - 1];
-        const out = path.join(dir, names.get(v)!);
-        await cutSegment(req.path, out, v.start, v.end, {
+      while (index < pieces.length) {
+        const p = pieces[index++];
+        const m = meta[p.v.surah - 1];
+        await cutSegment(req.path, p.out, p.start, p.end, {
           format: o.format,
           bitrate: o.bitrate,
-          fadeMs: o.fadeMs,
-          title: v.ayah === 0 ? `${m?.en ?? v.surah} — Basmala` : `${m?.en ?? v.surah} ${v.surah}:${v.ayah}`,
+          // Un mot est court : fondu plus bref pour ne pas manger ses premières lettres
+          fadeMs: p.word ? Math.min(o.fadeMs, 8) : o.fadeMs,
+          title: p.title,
           album: m ? `${pad(m.n)} ${m.en}` : undefined,
-          track: v.ayah || undefined,
+          track: p.word ?? (p.v.ayah || undefined),
         });
-        files.push({ file: out, surah: v.surah, ayah: v.ayah, withBasmala: !!v.withBasmala });
+        if (p.word) wordFiles++;
+        else files.push({ file: p.out, surah: p.v.surah, ayah: p.v.ayah, withBasmala: !!p.v.withBasmala });
         done++;
-        progress(done / verses.length, `Export ${done}/${verses.length}`, { count: [done, verses.length] });
+        progress(done / pieces.length, `Export ${done}/${pieces.length}`, { count: [done, pieces.length] });
       }
     };
     await Promise.all([work(), work(), work()]);
     files.sort((a, b) => a.surah - b.surah || a.ayah - b.ayah);
   }
-  const timingFiles = o.timings.map((format) => writeTimings(format, dir, req.path, verses, o.audio ? names : null, meta));
-  return { files, timingFiles, dir };
+  const timingFiles = o.timings.map((format) => writeTimings(format, dir, req.path, verses, o.audio && o.unit !== 'word' ? names : null, meta));
+  return { files, timingFiles, dir, wordFiles, bases };
 }
 
 const LF = String.fromCharCode(10);

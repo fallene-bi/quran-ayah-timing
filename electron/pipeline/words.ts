@@ -4,7 +4,7 @@
  */
 import type { ProgressExtra, VerseSegment, WordTiming } from '../../shared/types';
 import { SAMPLE_RATE } from './audio';
-import { CTC_FRAME, forcedAlign, loadCtc } from './ctc';
+import { CTC_FRAME, forcedAlign, loadCtc, runCached } from './ctc';
 import type { QuranText } from './quran';
 
 export async function computeWords(
@@ -28,7 +28,7 @@ export async function computeWords(
     if (first !== undefined && len && v.end - v.start > 0.2) {
       const a = Math.floor(v.start * SAMPLE_RATE);
       const b = Math.min(pcm.length, Math.ceil(v.end * SAMPLE_RATE));
-      const em = await rt.run(pcm.slice(a, b));
+      const em = await runCached(rt, pcm.slice(a, b), cacheDir);
       const al = forcedAlign(rt, em, q, first, first + len);
       if (al && al.score > -3) {
         words = al.words.map((w, k) => ({

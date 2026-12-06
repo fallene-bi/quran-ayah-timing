@@ -151,11 +151,14 @@ export function alignChunk(x: string[], q: QuranText, pointer: number, back = 40
   return { qs: L + start, qe: L + end, cost: (D[n * W + end] - D[start]) / n, matched };
 }
 
-let bigramIndex: Map<string, number[]> | null = null;
+/** Index des paires de mots, un par texte (Hafs, Warsh, Qalûn n'ont pas les mêmes positions) */
+const bigramIndexes = new WeakMap<QuranText, Map<string, number[]>>();
 
 function bigrams(q: QuranText): Map<string, number[]> {
-  if (bigramIndex) return bigramIndex;
-  bigramIndex = new Map();
+  const hit = bigramIndexes.get(q);
+  if (hit) return hit;
+  const bigramIndex = new Map<string, number[]>();
+  bigramIndexes.set(q, bigramIndex);
   for (let k = 0; k + 1 < q.words.length; k++) {
     const key = `${q.words[k].w} ${q.words[k + 1].w}`;
     const list = bigramIndex.get(key);
@@ -292,6 +295,8 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
   const matches: (ChunkMatch | null)[] = items.map(() => null);
   /** Morceau qui ne fait que répéter un passage déjà récité (fréquent en fin de sourate) */
   const repeat: boolean[] = items.map(() => false);
+  /** Position dans le texte avant chaque morceau (pour repérer les reprises) */
+  const before: number[] = items.map(() => -1);
   let pointer = -1;
   if (o.surah > 0) {
     const ayah = Math.max(1, o.startAyah);
@@ -321,6 +326,7 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
     }
     if (!good(mt, x.length)) continue;
     matches[i] = mt;
+    before[i] = pointer;
     repeat[i] = mt!.qe <= pointer && i > 0 && matches.slice(0, i).some(Boolean);
     pointer = Math.max(pointer, mt!.qe);
   }
@@ -420,6 +426,27 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
       confidence: Math.round((ok / Math.max(1, len)) * 100) / 100,
       heard: heard.length > 400 ? heard.slice(0, 400) + '…' : heard,
     });
+  });
+  // Reprise : le récitateur commence un verset, s'arrête, puis le reprend depuis son début au
+  // morceau suivant. Le verset commence à la reprise ; le premier essai n'appartient à aucun verset.
+  matches.forEach((mt, c) => {
+    if (!mt || repeat[c] || mt.qs >= before[c] || mt.qe <= before[c]) return;
+    const w = q.words[mt.qs];
+    if (w.index !== 0) return;
+    const vi = keys.indexOf(`${w.surah}:${w.ayah}`);
+    const v = verses[vi];
+    if (vi < 0 || firstChunk.get(keys[vi]) === c) return;
+    const chunk = items[c].chunk;
+    const prevEnd = c > 0 ? items[c - 1].chunk.end : 0;
+    const restart = round(chunk.start - Math.min((chunk.start - prevEnd) * 0.5, 0.35));
+    if (restart <= v.start || restart >= v.end - 0.3) return;
+    const oldStart = v.start;
+    v.start = restart;
+    v.method = 'pause';
+    delete v.check;
+    if (vi > 0) verses[vi - 1].end = Math.min(verses[vi - 1].end, oldStart);
+    // Cette frontière n'est plus à affiner par CTC (l'ancienne était dans le premier essai)
+    for (let k = internal.length - 1; k >= 0; k--) if (internal[k].verse === vi) internal.splice(k, 1);
   });
   for (const v of verses) v.end = round(v.end);
 

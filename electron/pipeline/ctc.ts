@@ -5,6 +5,9 @@
  * lettre ; connaissant le texte exact d'un morceau, on retrouve par Viterbi la trame de début et de
  * fin de chaque lettre, donc de chaque mot, sans dépendre des pauses.
  */
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { QuranText } from './quran';
 
 export const CTC_MODEL = 'mostafanewir70/quran-recitation-ctc-onnx';
@@ -180,4 +183,52 @@ export function forcedAlign(rt: CtcRuntime, em: { logp: Float32Array; frames: nu
     if (lastFrame[i] > w.end) w.end = lastFrame[i];
   });
   return { words, score: count ? total / count : -Infinity, skipped, frames: F };
+}
+
+const CTC_CACHE_MAX = 400 * 1024 * 1024;
+
+/**
+ * Sortie du modèle CTC pour un extrait, gardée sur disque (clé : empreinte des échantillons) :
+ * réanalyser, recalculer les mots ou corriger un verset ne repasse pas le modèle sur le même audio.
+ */
+export async function runCached(rt: CtcRuntime, audio: Float32Array, cacheDir: string): Promise<{ logp: Float32Array; frames: number; vocab: number }> {
+  const dir = path.join(cacheDir, 'ctc');
+  const hash = createHash('sha1').update(Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength)).digest('hex').slice(0, 24);
+  const file = path.join(dir, `${hash}.bin`);
+  try {
+    const buf = fs.readFileSync(file);
+    const frames = buf.readUInt32LE(0);
+    const vocab = buf.readUInt32LE(4);
+    const logp = new Float32Array(buf.buffer.slice(buf.byteOffset + 8, buf.byteOffset + 8 + frames * vocab * 4));
+    if (logp.length === frames * vocab) return { logp, frames, vocab };
+  } catch {
+    /* pas encore calculé */
+  }
+  const em = await rt.run(audio);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const head = Buffer.alloc(8);
+    head.writeUInt32LE(em.frames, 0);
+    head.writeUInt32LE(em.vocab, 4);
+    fs.writeFileSync(file, Buffer.concat([head, Buffer.from(em.logp.buffer, em.logp.byteOffset, em.logp.byteLength)]));
+    pruneCache(dir);
+  } catch {
+    /* cache facultatif */
+  }
+  return em;
+}
+
+/** Garde le cache sous CTC_CACHE_MAX en retirant les entrées les plus anciennes */
+function pruneCache(dir: string) {
+  const list = fs.readdirSync(dir).map((name) => {
+    const st = fs.statSync(path.join(dir, name));
+    return { name, size: st.size, t: st.mtimeMs };
+  });
+  let total = list.reduce((a, b) => a + b.size, 0);
+  if (total <= CTC_CACHE_MAX) return;
+  for (const e of list.sort((a, b) => a.t - b.t)) {
+    fs.rmSync(path.join(dir, e.name), { force: true });
+    total -= e.size;
+    if (total <= CTC_CACHE_MAX * 0.8) break;
+  }
 }

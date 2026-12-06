@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { SurahMeta } from '../../shared/types';
+import type { Riwaya, SurahMeta } from '../../shared/types';
 
 interface RawQuran {
   basmala: { t: string; c: string };
@@ -54,11 +54,40 @@ export function splitWords(text: string): string[] {
   return n ? n.split(' ') : [];
 }
 
-let cached: QuranText | null = null;
+/**
+ * Textes Warsh / Qalûn (orthographe uthmanie du Complexe du roi Fahd) : alif suscrit écrit comme un
+ * alif, ya final « ے » comme un ya, pour se rapprocher de ce qu'écrit la transcription.
+ */
+function uthmaniToPlain(t: string): string {
+  return t
+    .replace(/ٰ/g, 'ا')
+    .replace(/ے/g, 'ي')
+    .replace(/[ࣰ-ࣿ]/g, '');
+}
 
-export function loadQuran(resourcesDir: string): QuranText {
-  if (cached) return cached;
-  const raw = JSON.parse(fs.readFileSync(path.join(resourcesDir, 'quran.json'), 'utf8')) as RawQuran;
+interface RawRiwaya {
+  basmala: string;
+  surahs: string[][];
+}
+
+const cache = new Map<Riwaya, QuranText>();
+
+/** Texte d'une lecture : le texte de base (Hafs) ou Warsh / Qalûn, numérotation des versets de Hafs */
+function readRaw(resourcesDir: string, riwaya: Riwaya): RawQuran {
+  const base = JSON.parse(fs.readFileSync(path.join(resourcesDir, 'quran.json'), 'utf8')) as RawQuran;
+  if (riwaya === 'hafs') return base;
+  const r = JSON.parse(fs.readFileSync(path.join(resourcesDir, `quran-${riwaya}.json`), 'utf8')) as RawRiwaya;
+  const tc = (t: string) => ({ t, c: uthmaniToPlain(t) });
+  return {
+    basmala: tc(r.basmala),
+    surahs: base.surahs.map((s, i) => ({ ...s, ayahs: r.surahs[i].map(tc) })),
+  };
+}
+
+export function loadQuran(resourcesDir: string, riwaya: Riwaya = 'hafs'): QuranText {
+  const hit = cache.get(riwaya);
+  if (hit) return hit;
+  const raw = readRaw(resourcesDir, riwaya);
   const words: QWord[] = [];
   const verseStart = new Map<string, number>();
   const verseLength = new Map<string, number>();
@@ -72,7 +101,7 @@ export function loadQuran(resourcesDir: string): QuranText {
     if (s.n !== 1 && s.n !== 9) push(s.n, 0, raw.basmala.c);
     s.ayahs.forEach((a, i) => push(s.n, i + 1, a.c));
   }
-  cached = {
+  const cached: QuranText = {
     words,
     verseStart,
     verseLength,
@@ -84,5 +113,6 @@ export function loadQuran(resourcesDir: string): QuranText {
         .split(/\s+/)
         .filter((w) => /[\u0621-\u064A]/.test(w)),
   };
+  cache.set(riwaya, cached);
   return cached;
 }

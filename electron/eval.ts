@@ -12,7 +12,7 @@ const ref = JSON.parse(fs.readFileSync(refFile, 'utf8')) as [number, number, num
 const t0 = Date.now();
 analyzeFile(
   file,
-  { model: model as 'base' | 'tiny', surah: 0, startAyah: 1, minPause: +(process.env['MIN_PAUSE'] ?? 0.3), ctc: process.env['CTC'] !== '0', words: false },
+  { model: model as 'base' | 'tiny', surah: 0, startAyah: 1, minPause: +(process.env['MIN_PAUSE'] ?? 0.3), ctc: process.env['CTC'] !== '0', words: false, riwaya: (process.env['RIWAYA'] as 'hafs') ?? 'hafs' },
   {
     resourcesDir: path.join(__dirname, '..', '..', 'electron', 'resources'),
     cacheDir: process.env['MODELS_DIR'] ?? path.join(os.homedir(), '.quran-verse-splitter', 'models'),

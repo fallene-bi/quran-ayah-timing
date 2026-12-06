@@ -38,8 +38,14 @@ import {
   warningOutline,
   shieldCheckmarkOutline,
   locateOutline,
+  folderOutline,
+  playCircleOutline,
+  videocamOutline,
+  constructOutline,
+  documentTextOutline,
+  chevronDownOutline,
 } from 'ionicons/icons';
-import type { TimingFormat, VerifyItem, VerseSegment, WordTiming } from '../../../shared/types';
+import type { ExportUnit, Riwaya, TimingFormat, VerifyItem, VerseSegment, WordTiming } from '../../../shared/types';
 import { I18nService, type Key, type Lang } from '../services/i18n.service';
 import { WaveformComponent } from '../components/waveform/waveform.component';
 import { SplitterService, type FileJob, type Progress } from '../services/splitter.service';
@@ -79,7 +85,10 @@ export class HomePage implements OnDestroy {
     { code: 'lrc', label: 'LRC' },
     { code: 'audacity', label: 'Audacity' },
   ];
+  readonly riwayat: Riwaya[] = ['hafs', 'warsh', 'qaloon'];
   private preview?: HTMLAudioElement;
+  /** Verset dont la vidéo est en cours de création */
+  readonly videoBusy = signal(-1);
   protected readonly Math = Math;
   private toast = inject(ToastController);
   private audioRef = viewChild<ElementRef<HTMLAudioElement>>('audio');
@@ -244,6 +253,12 @@ export class HomePage implements OnDestroy {
       warningOutline,
       shieldCheckmarkOutline,
       locateOutline,
+      folderOutline,
+      playCircleOutline,
+      videocamOutline,
+      constructOutline,
+      documentTextOutline,
+      chevronDownOutline,
       addOutline,
       alertCircleOutline,
       checkmarkCircle,
@@ -283,6 +298,52 @@ export class HomePage implements OnDestroy {
     if (n) void this.notify(this.t('files.added', { n }));
   }
 
+  async addFolder() {
+    const n = await this.s.pickFolder();
+    if (n) void this.notify(this.t('toast.folder', { n }));
+  }
+
+  async processAll() {
+    await this.s.processAll();
+    const jobs = this.s.jobs();
+    const issues = jobs.reduce((a, j) => a + (j.verify?.filter((x) => x.status !== 'ok').length ?? 0), 0);
+    void this.notify(this.t('report.batchDone', { files: jobs.filter((j) => j.status === 'exported').length, issues }));
+  }
+
+  /** Résumé de vérification d'un fichier pour la liste : [ok, à écouter, à corriger] */
+  fileChecks(j: FileJob): { ok: number; warn: number; error: number } | null {
+    if (!j.verify?.length) return null;
+    return {
+      ok: j.verify.filter((x) => x.status === 'ok').length,
+      warn: j.verify.filter((x) => x.status === 'warn').length,
+      error: j.verify.filter((x) => x.status === 'error').length,
+    };
+  }
+
+  setUnit(unit: ExportUnit) {
+    this.s.updateExport({ unit });
+  }
+
+  async videoOf(i: number, e: Event) {
+    e.stopPropagation();
+    const j = this.job();
+    const v = this.verses()[i];
+    if (!j || !v || this.videoBusy() >= 0) return;
+    this.videoBusy.set(i);
+    try {
+      const out = await this.s.makeVideo(j.id, v);
+      if (out) void this.notify(this.t('toast.video', { name: out.split(/[\\/]/).pop() ?? out }));
+    } catch (err) {
+      void this.notify(this.t('toast.videoFail', { error: err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err) }));
+    } finally {
+      this.videoBusy.set(-1);
+    }
+  }
+
+  isFixed(item: VerifyItem): boolean {
+    return !!this.job()?.fixed?.includes(`${item.surah}:${item.ayah}`);
+  }
+
   @HostListener('dragover', ['$event'])
   onDragOver(e: DragEvent) {
     e.preventDefault();
@@ -319,7 +380,11 @@ export class HomePage implements OnDestroy {
       case 'exported': {
         if (j.verifying) return this.progressLabel(j.verifying);
         if (j.words) return this.progressLabel(j.words);
-        if (j.status === 'exported') return j.exportCount ? this.t('status.exported', { n: j.exportCount }) : this.t('status.exportedTimings');
+        if (j.status === 'exported') {
+          const parts = [j.exportCount ? this.t('status.exported', { n: j.exportCount }) : j.wordFiles ? this.t('status.exportedWords', { n: j.wordFiles }) : this.t('status.exportedTimings')];
+          if (j.videoCount) parts.push(this.t('status.videos', { n: j.videoCount }));
+          return parts.join(' · ');
+        }
         const surahs = [...new Set(j.verses.map((x) => x.surah))].map((n) => this.s.surahName(n)).join(', ');
         return this.t('status.ready', { n: j.verses.length, surah: surahs || '—' });
       }
@@ -517,7 +582,7 @@ export class HomePage implements OnDestroy {
 
   text(v: VerseSegment): string {
     this.s.textVersion();
-    return this.s.verseText(v.surah, v.ayah);
+    return this.s.verseText(v.surah, v.ayah, this.s.riwayaOf(this.job()));
   }
 
   level(c: number): 'good' | 'fair' | 'low' {

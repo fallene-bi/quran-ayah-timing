@@ -2,11 +2,38 @@
 import type { AnalysisResult, AnalyzeOptions, ProgressExtra } from '../../shared/types';
 import { buildChunks, decodePcm, frameEnergy, peaks, SAMPLE_RATE, speechRegions } from './audio';
 import { alignAll, type AlignResult, type Transcribed } from './align';
-import { CTC_FRAME, forcedAlign, loadCtc } from './ctc';
+import { CTC_FRAME, forcedAlign, loadCtc, runCached } from './ctc';
 import { quietestPoint } from './audio';
 import type { QuranText } from './quran';
 import { loadAsr, transcribe } from './asr';
 import { loadQuran } from './quran';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Clé du cache de transcription : même fichier (chemin, taille, date), même modèle, mêmes morceaux */
+function transcriptKey(file: string, model: string, minPause: number): string {
+  const st = fs.statSync(file);
+  return createHash('sha1').update([path.resolve(file), st.size, st.mtimeMs, model, minPause, 2].join('|')).digest('hex').slice(0, 20);
+}
+
+function readTranscript(cacheDir: string, key: string): Transcribed[] | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(cacheDir, 'transcripts', key + '.json'), 'utf8')) as Transcribed[];
+  } catch {
+    return null;
+  }
+}
+
+function writeTranscript(cacheDir: string, key: string, items: Transcribed[]) {
+  try {
+    const dir = path.join(cacheDir, 'transcripts');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, key + '.json'), JSON.stringify(items));
+  } catch {
+    /* cache facultatif */
+  }
+}
 
 export interface AnalyzeContext {
   resourcesDir: string;
@@ -26,8 +53,19 @@ export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeC
   ctx.progress('pauses', 0, 'Repérage des pauses');
   const db = frameEnergy(pcm);
   const chunks = buildChunks(speechRegions(db, o.minPause), db);
-  const quran = loadQuran(ctx.resourcesDir);
+  const quran = loadQuran(ctx.resourcesDir, o.riwaya);
+  const key = transcriptKey(file, o.model, o.minPause);
+  const saved = readTranscript(ctx.cacheDir, key);
+  const items = saved ?? (await transcribeAll(pcm, chunks, o, ctx));
+  if (!saved) writeTranscript(ctx.cacheDir, key, items);
+  check();
+  return finish(items, pcm, db, duration, quran, o, ctx, !!saved);
+}
 
+async function transcribeAll(pcm: Float32Array, chunks: ReturnType<typeof buildChunks>, o: AnalyzeOptions, ctx: AnalyzeContext): Promise<Transcribed[]> {
+  const check = () => {
+    if (ctx.signal.aborted) throw new Error('Annulé');
+  };
   ctx.progress('model', 0, 'Chargement du modèle Tarteel');
   const asr = await loadAsr(o.model, ctx.cacheDir, (f) => ctx.progress('model', f, `Téléchargement du modèle ${Math.round(f * 100)} %`, { download: f }));
   check();
@@ -48,6 +86,10 @@ export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeC
       eta: i > 1 ? left / 1000 : undefined,
     });
   }
+  return items;
+}
+
+async function finish(items: Transcribed[], pcm: Float32Array, db: Float32Array, duration: number, quran: QuranText, o: AnalyzeOptions, ctx: AnalyzeContext, cached: boolean): Promise<AnalysisResult> {
 
   ctx.progress('align', 0, 'Alignement sur le texte');
   const aligned = alignAll(items, quran, db, { surah: o.surah, startAyah: o.startAyah, duration });
@@ -59,7 +101,7 @@ export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeC
   // Sans CTC, une frontière sans pause nette n'est qu'une estimation : à vérifier à l'oreille
   else for (const b of aligned.internal) aligned.verses[b.verse].check = true;
   const { verses, chunks: info } = aligned;
-  return { duration, peaks: peaks(pcm, Math.min(200_000, Math.ceil(duration * 50))), verses, chunks: info };
+  return { duration, peaks: peaks(pcm, Math.min(200_000, Math.ceil(duration * 50))), verses, chunks: info, riwaya: o.riwaya, cached };
 }
 
 function formatDuration(s: number): string {
@@ -94,7 +136,7 @@ async function refineWithCtc(a: AlignResult, items: Transcribed[], q: QuranText,
     const offset = Math.max(0, chunk.start - 0.1);
     const from = Math.floor(offset * SAMPLE_RATE);
     const to = Math.min(pcm.length, Math.ceil((chunk.end + 0.1) * SAMPLE_RATE));
-    const em = await rt.run(pcm.slice(from, to));
+    const em = await runCached(rt, pcm.slice(from, to), ctx.cacheDir);
     const al = forcedAlign(rt, em, q, mt.qs, mt.qe);
     // Alignement sûr : lettres bien reconnues en moyenne, peu de lettres sautées
     const reliable = !!al && al.score > -2.5 && al.skipped <= Math.max(2, (mt.qe - mt.qs) / 8);

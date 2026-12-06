@@ -3,6 +3,9 @@
 /** Modèles de reconnaissance (Whisper affinés sur le Coran par Tarteel, version ONNX) */
 export type AsrModel = 'base' | 'tiny';
 
+/** Lecture (riwaya) du texte de référence ; numérotation des versets de Hafs dans tous les cas */
+export type Riwaya = 'hafs' | 'warsh' | 'qaloon';
+
 export interface AnalyzeOptions {
   model: AsrModel;
   /** 0 = détection automatique de la sourate */
@@ -15,6 +18,7 @@ export interface AnalyzeOptions {
   ctc: boolean;
   /** Calculer le minutage de chaque mot après l'analyse (karaoké, export par mot) */
   words: boolean;
+  riwaya: Riwaya;
 }
 
 /** Un verset repéré dans un fichier audio (ayah 0 = basmala) */
@@ -68,12 +72,46 @@ export interface VerifyRequest {
   id: string;
   files: { file: string; surah: number; ayah: number; withBasmala: boolean }[];
   model: AsrModel;
+  riwaya: Riwaya;
 }
 
 export interface WordsRequest {
   id: string;
   path: string;
   verses: VerseSegment[];
+  riwaya: Riwaya;
+}
+
+/**
+ * Correction automatique d'un verset signalé par la vérification : alignement forcé du texte des
+ * versets voisins sur l'audio qui les couvre, pour replacer ses deux coupures
+ */
+export interface FixRequest {
+  id: string;
+  path: string;
+  /** Tous les versets du fichier (pour connaître les voisins) */
+  verses: VerseSegment[];
+  /** Versets à corriger : clés « sourate:verset » */
+  targets: string[];
+  riwaya: Riwaya;
+}
+
+export interface FixResult {
+  verses: VerseSegment[];
+  /** Clés des versets dont une coupure a bougé */
+  changed: string[];
+  /** Clés des versets que l'alignement n'a pas su replacer */
+  failed: string[];
+}
+
+/** Vidéo d'un verset : images (une par mot surligné) rendues par l'interface, assemblées par ffmpeg */
+export interface VideoRequest {
+  id: string;
+  path: string;
+  verse: VerseSegment;
+  /** Images PNG (base64, sans en-tête data:) et instant de début de chacune, relatif au verset */
+  frames: { png: string; at: number }[];
+  out: string;
 }
 
 /** Session enregistrée : fichiers, analyses et retouches, retrouvés au prochain lancement */
@@ -100,11 +138,16 @@ export interface AnalysisResult {
   peaks: number[];
   verses: VerseSegment[];
   chunks: ChunkInfo[];
+  riwaya?: Riwaya;
+  /** Transcription reprise du cache (fichier déjà analysé) */
+  cached?: boolean;
 }
 
 export type BasmalaMode = 'separate' | 'withFirst' | 'drop';
 export type OutputFormat = 'mp3' | 'm4a' | 'wav' | 'ogg';
 export type TimingFormat = 'json' | 'csv' | 'lrc' | 'audacity';
+/** Unité des fichiers audio exportés : un fichier par verset, ou un fichier par mot */
+export type ExportUnit = 'verse' | 'word';
 
 export interface ExportOptions {
   outDir: string;
@@ -124,6 +167,11 @@ export interface ExportOptions {
   timings: TimingFormat[];
   /** Retranscrire chaque fichier exporté pour vérifier qu'il contient son verset, entier et seul */
   verify: boolean;
+  /** Replacer automatiquement les coupures des versets signalés, puis réexporter et revérifier */
+  autoFix: boolean;
+  unit: ExportUnit;
+  /** Écrire aussi une vidéo par verset (texte surligné mot à mot) */
+  video: boolean;
 }
 
 export interface ExportRequest {
@@ -131,11 +179,17 @@ export interface ExportRequest {
   path: string;
   verses: VerseSegment[];
   options: ExportOptions;
+  /** Réexport partiel (après correction) : seuls ces versets sont redécoupés ; les minutages sont réécrits en entier */
+  only?: string[];
 }
 
 export interface ExportResult {
-  /** Fichiers audio écrits, avec le verset qu'ils contiennent */
+  /** Fichiers audio écrits (par verset), avec le verset qu'ils contiennent */
   files: { file: string; surah: number; ayah: number; withBasmala: boolean }[];
+  /** Fichiers audio par mot (export « mot par mot ») */
+  wordFiles: number;
+  /** Nom de base (sans extension) de chaque verset exporté : clé « sourate:verset » */
+  bases: Record<string, string>;
   /** Fichiers de minutage écrits */
   timingFiles: string[];
   dir: string;
@@ -179,15 +233,19 @@ export interface ModelStatus {
 export interface SplitterApi {
   pickFiles(): Promise<string[]>;
   pickFolder(): Promise<string | null>;
+  /** Choisir un dossier de récitations : fichiers audio qu'il contient (sous-dossiers compris) */
+  pickAudioFolder(): Promise<string[]>;
   pathForFile(file: File): string;
   mediaUrl(path: string): string;
   quranMeta(): Promise<SurahMeta[]>;
-  verseText(surah: number, ayah: number): Promise<string>;
+  verseText(surah: number, ayah: number, riwaya: Riwaya): Promise<string>;
   analyze(id: string, path: string, options: AnalyzeOptions): Promise<AnalysisResult>;
   cancel(id: string): Promise<void>;
   exportVerses(request: ExportRequest): Promise<ExportResult>;
   verify(request: VerifyRequest): Promise<VerifyItem[]>;
   computeWords(request: WordsRequest): Promise<VerseSegment[]>;
+  fix(request: FixRequest): Promise<FixResult>;
+  renderVideo(request: VideoRequest): Promise<string>;
   saveSession(session: SavedSession): Promise<void>;
   loadSession(): Promise<SavedSession | null>;
   fileExists(path: string): Promise<boolean>;

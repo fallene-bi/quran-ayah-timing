@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import type { AnalysisResult, AnalyzeOptions, AsrModel, ExportRequest, JobProgress, SavedSession, VerifyItem, VerifyRequest, VerseSegment, WordsRequest } from '../shared/types';
+import type { AnalysisResult, AnalyzeOptions, AsrModel, ExportRequest, FixRequest, FixResult, JobProgress, Riwaya, SavedSession, VerifyItem, VerifyRequest, VerseSegment, VideoRequest, WordsRequest } from '../shared/types';
+import { renderVideo } from './video';
 import { exportVerses } from './exporter';
 import { isDownloaded } from './pipeline/asr';
 import { loadQuran } from './pipeline/quran';
@@ -127,6 +128,23 @@ let lastAudioDir: string | undefined;
 
 const AUDIO = ['mp3', 'mpeg', 'mpga', 'mp2', 'wav', 'm4a', 'm4b', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wma', 'aif', 'aiff', 'caf', 'webm', 'weba', 'mp4', 'mkv', 'mka', 'amr', '3gp'];
 
+/** Fichiers audio d'un dossier et de ses sous-dossiers (3 niveaux), triés par nom */
+function listAudio(dir: string, depth = 0): string[] {
+  const out: string[] = [];
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() && depth < 3) out.push(...listAudio(p, depth + 1));
+    else if (e.isFile() && AUDIO.includes(path.extname(e.name).slice(1).toLowerCase())) out.push(p);
+  }
+  return out;
+}
+
 function registerIpc() {
   ipcMain.handle('pick-files', async () => {
     const r = await dialog.showOpenDialog(win!, {
@@ -142,16 +160,24 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win!, { title: 'Dossier où enregistrer les versets découpés', properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
+  ipcMain.handle('pick-audio-folder', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Choisir un dossier de récitations', defaultPath: lastAudioDir ?? app.getPath('music'), properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return [];
+    lastAudioDir = r.filePaths[0];
+    return listAudio(r.filePaths[0]);
+  });
   ipcMain.handle('quran-meta', () => loadQuran(resourcesDir).meta);
-  ipcMain.handle('verse-text', (_e, surah: number, ayah: number) => loadQuran(resourcesDir).display(surah, ayah));
+  ipcMain.handle('verse-text', (_e, surah: number, ayah: number, riwaya: Riwaya = 'hafs') => loadQuran(resourcesDir, riwaya).display(surah, ayah));
   ipcMain.handle('default-out-dir', () => path.join(app.getPath('music'), 'Versets'));
   ipcMain.handle('model-status', () => (['base', 'tiny'] as AsrModel[]).map((model) => ({ model, downloaded: isDownloaded(model, cacheDir) })));
   ipcMain.handle('open-path', (_e, p: string) => shell.openPath(p));
   ipcMain.handle('analyze', (_e, id: string, file: string, options: AnalyzeOptions) => runJob<AnalysisResult>({ kind: 'analyze', id, path: file, options }));
   ipcMain.handle('words', (_e, request: WordsRequest) => runJob<VerseSegment[]>({ kind: 'words', id: request.id, request }));
   ipcMain.handle('verify', (_e, request: VerifyRequest) => runJob<VerifyItem[]>({ kind: 'verify', id: request.id, request }));
+  ipcMain.handle('fix', (_e, request: FixRequest) => runJob<FixResult>({ kind: 'fix', id: request.id, request }));
+  ipcMain.handle('render-video', (_e, request: VideoRequest) => renderVideo(request));
   ipcMain.handle('cancel', (_e, id: string) => {
-    for (const kind of ['analyze', 'words', 'verify']) worker?.postMessage({ type: 'cancel', key: `${kind}:${id}` } satisfies WorkerIn);
+    for (const kind of ['analyze', 'words', 'verify', 'fix']) worker?.postMessage({ type: 'cancel', key: `${kind}:${id}` } satisfies WorkerIn);
   });
   ipcMain.handle('file-exists', (_e, p: string) => fs.existsSync(p));
   ipcMain.handle('save-session', (_e, session: SavedSession) => {

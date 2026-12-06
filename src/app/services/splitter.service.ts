@@ -3,13 +3,16 @@ import type {
   AnalysisResult,
   AnalyzeOptions,
   ExportOptions,
+  ExportResult,
   JobProgress,
+  Riwaya,
   SavedSession,
   SplitterApi,
   SurahMeta,
   VerifyItem,
   VerseSegment,
 } from '../../../shared/types';
+import { renderVerseFrames } from './video-frames';
 
 declare global {
   interface Window {
@@ -49,7 +52,15 @@ export interface FileJob {
   /** Vérification des fichiers exportés : en cours (avancement) ou terminée (résultats) */
   verifying?: Progress;
   verify?: VerifyItem[];
+  /** Versets dont les coupures ont été replacées automatiquement après vérification */
+  fixed?: string[];
+  /** Vidéos écrites */
+  videoCount?: number;
+  wordFiles?: number;
 }
+
+/** Problèmes de coupure que la correction automatique sait traiter */
+const FIXABLE = new Set(['startCut', 'startPrev', 'endCut', 'endNext']);
 
 export interface Settings {
   analyze: AnalyzeOptions;
@@ -59,7 +70,7 @@ export interface Settings {
 const STORAGE_KEY = 'qvs.settings';
 
 const DEFAULTS: Settings = {
-  analyze: { model: 'base', surah: 0, startAyah: 1, minPause: 0.3, ctc: true, words: true },
+  analyze: { model: 'base', surah: 0, startAyah: 1, minPause: 0.3, ctc: true, words: true, riwaya: 'hafs' },
   export: {
     outDir: '',
     format: 'mp3',
@@ -71,6 +82,9 @@ const DEFAULTS: Settings = {
     audio: true,
     timings: ['json'],
     verify: true,
+    autoFix: true,
+    unit: 'verse',
+    video: false,
   },
 };
 
@@ -95,6 +109,9 @@ export class SplitterService {
   readonly surahs = signal<SurahMeta[]>([]);
   readonly settings = signal<Settings>(this.loadSettings());
   readonly restored = signal(false);
+  /** Traitement automatique de toute la liste en cours */
+  readonly batch = signal<{ done: number; total: number; current: string } | null>(null);
+  private stopBatch = false;
 
   private texts = new Map<string, string>();
   readonly textVersion = signal(0);
@@ -184,13 +201,18 @@ export class SplitterService {
     return s ? s.en : String(n);
   }
 
-  /** Texte arabe d'un verset (chargé à la demande, mis en cache) */
-  verseText(surah: number, ayah: number): string {
-    const key = `${surah}:${ayah}`;
+  /** Lecture d'un fichier : celle de son analyse, sinon celle des réglages */
+  riwayaOf(job?: FileJob | null): Riwaya {
+    return job?.result?.riwaya ?? this.settings().analyze.riwaya;
+  }
+
+  /** Texte arabe d'un verset (chargé à la demande, mis en cache), dans la lecture demandée */
+  verseText(surah: number, ayah: number, riwaya: Riwaya = 'hafs'): string {
+    const key = `${riwaya}:${surah}:${ayah}`;
     const t = this.texts.get(key);
     if (t !== undefined) return t;
     this.texts.set(key, '');
-    void this.api?.verseText(surah, ayah).then((text) => {
+    void this.api?.verseText(surah, ayah, riwaya).then((text) => {
       this.texts.set(key, text);
       this.textVersion.update((v) => v + 1);
     });
@@ -228,6 +250,12 @@ export class SplitterService {
     return this.addPaths(paths, true);
   }
 
+  /** Ajoute toutes les récitations d'un dossier (sous-dossiers compris) */
+  async pickFolder() {
+    const paths = (await this.api?.pickAudioFolder()) ?? [];
+    return this.addPaths(paths, true);
+  }
+
   remove(id: string) {
     void this.api?.cancel(id);
     this.jobs.update((list) => list.filter((j) => j.id !== id));
@@ -239,7 +267,7 @@ export class SplitterService {
   private onProgress(p: JobProgress) {
     const progress: Progress = { stage: p.stage, value: p.progress, count: p.count, eta: p.eta, download: p.download, message: p.message };
     if (p.stage === 'words') return this.patch(p.id, { words: progress });
-    if (p.stage === 'verify') return this.patch(p.id, { verifying: progress });
+    if (p.stage === 'verify' || p.stage === 'fix') return this.patch(p.id, { verifying: progress });
     if (p.stage === 'export') return this.patch(p.id, { progress });
     // Analyse : la transcription domine, la barre lui donne l'essentiel
     const weights: Record<string, [number, number]> = {
@@ -262,7 +290,7 @@ export class SplitterService {
   async analyze(id: string, override?: Partial<AnalyzeOptions>) {
     const job = this.get(id);
     if (!job || !this.api) return;
-    this.patch(id, { status: 'queued', progress: { stage: 'queued', value: 0 }, error: undefined, verify: undefined });
+    this.patch(id, { status: 'queued', progress: { stage: 'queued', value: 0 }, error: undefined, verify: undefined, fixed: undefined });
     try {
       const options = { ...this.settings().analyze, ...override };
       const result = await this.api.analyze(id, job.path, options);
@@ -297,7 +325,7 @@ export class SplitterService {
     if (!todo.length) return;
     this.patch(id, { words: { stage: 'words', value: 0 } });
     try {
-      const done = await this.api.computeWords({ id, path: job.path, verses: todo });
+      const done = await this.api.computeWords({ id, path: job.path, verses: todo, riwaya: this.riwayaOf(job) });
       const key = (v: VerseSegment) => `${v.surah}:${v.ayah}:${v.start}:${v.end}`;
       const byKey = new Map(done.map((v) => [key(v), v.words]));
       this.patch(id, (j) => ({ words: undefined, verses: j.verses.map((v) => (v.words || !byKey.get(key(v)) ? v : { ...v, words: byKey.get(key(v)) })) }));
@@ -327,7 +355,7 @@ export class SplitterService {
       const old = job.verses.find((o) => o.surah === v.surah && o.ayah === v.ayah);
       return !old || old.start !== v.start || old.end !== v.end;
     };
-    this.patch(id, { verses: verses.map((v) => (v.words && moved(v) ? { ...v, words: undefined } : v)), verify: undefined });
+    this.patch(id, { verses: verses.map((v) => (v.words && moved(v) ? { ...v, words: undefined } : v)), verify: undefined, fixed: undefined });
   }
 
   canUndo(id: string) {
@@ -381,30 +409,141 @@ export class SplitterService {
       this.updateExport({ outDir: dir });
       options = this.settings().export;
     }
-    // Minutage par mot demandé dans un fichier de minutage : on le calcule d'abord s'il manque
-    if (options.timings.length && this.settings().analyze.words && job.verses.some((v) => !v.words)) await this.computeWords(id);
+    // Le minutage des mots est nécessaire pour l'export mot par mot et la vidéo, utile aux minutages
+    const needWords = options.unit === 'word' || options.video || (options.timings.length && this.settings().analyze.words);
+    if (needWords && job.verses.some((v) => !v.words)) {
+      await this.waitWords(id);
+      await this.computeWords(id);
+    }
     const verses = this.get(id)!.verses;
-    this.patch(id, { status: 'exporting', progress: { stage: 'export', value: 0 }, verify: undefined });
+    this.patch(id, { status: 'exporting', progress: { stage: 'export', value: 0 }, verify: undefined, fixed: undefined });
     try {
       const r = await this.api.exportVerses({ id, path: job.path, verses, options });
-      this.patch(id, { status: 'exported', progress: { stage: 'done', value: 1 }, exportDir: r.dir, exportCount: r.files.length, timingFiles: r.timingFiles });
-      if (options.verify && r.files.length) await this.verify(id, r.files);
+      this.patch(id, {
+        status: 'exported',
+        progress: { stage: 'done', value: 1 },
+        exportDir: r.dir,
+        exportCount: r.files.length,
+        wordFiles: r.wordFiles,
+        timingFiles: r.timingFiles,
+        videoCount: undefined,
+      });
+      if (options.verify && options.audio && options.unit === 'verse' && r.files.length) await this.verifyAndFix(id, r);
+      if (options.video) await this.renderVideos(id, r);
     } catch (e) {
-      this.patch(id, { status: 'error', progress: idle(), error: this.errorText(e) });
+      this.patch(id, { status: 'error', progress: idle(), verifying: undefined, error: this.errorText(e) });
     }
   }
 
-  private async verify(id: string, files: { file: string; surah: number; ayah: number; withBasmala: boolean }[]) {
+  /** Attend la fin d'un minutage des mots déjà lancé (après l'analyse) */
+  private async waitWords(id: string) {
+    while (this.get(id)?.words) await new Promise((r) => setTimeout(r, 300));
+  }
+
+  private key(x: { surah: number; ayah: number }) {
+    return `${x.surah}:${x.ayah}`;
+  }
+
+  /**
+   * Vérifie les fichiers exportés ; si la correction automatique est active, replace les coupures des
+   * versets signalés, réexporte seulement ceux qui ont bougé et les revérifie (deux tours au plus).
+   */
+  private async verifyAndFix(id: string, exported: ExportResult) {
+    const api = this.api!;
+    const model = this.settings().analyze.model;
+    const riwaya = this.riwayaOf(this.get(id));
+    const options = this.settings().export;
     this.patch(id, { verifying: { stage: 'verify', value: 0 } });
     try {
-      const verify = await this.api!.verify({ id, files, model: this.settings().analyze.model });
-      this.patch(id, { verifying: undefined, verify });
-    } catch {
+      let results = await api.verify({ id, files: exported.files, model, riwaya });
+      const fixed = new Set<string>();
+      for (let round = 0; round < 2 && options.autoFix; round++) {
+        const targets = results.filter((x) => x.status === 'error' && x.issues?.some((i) => FIXABLE.has(i.k))).map((x) => this.key(x));
+        if (!targets.length) break;
+        const job = this.get(id)!;
+        this.patch(id, { verifying: { stage: 'fix', value: 0 } });
+        const fix = await api.fix({ id, path: job.path, verses: job.verses, targets, riwaya });
+        if (!fix.changed.length) break;
+        this.setVerses(id, fix.verses);
+        if (this.settings().analyze.words) await this.computeWords(id);
+        const again = await api.exportVerses({ id, path: job.path, verses: this.get(id)!.verses, options, only: fix.changed });
+        this.patch(id, { verifying: { stage: 'verify', value: 0 } });
+        const recheck = await api.verify({ id, files: again.files, model, riwaya });
+        const byKey = new Map(recheck.map((x) => [this.key(x), x]));
+        results = results.map((x) => byKey.get(this.key(x)) ?? x);
+        targets.forEach((k) => byKey.get(k)?.status === 'ok' && fixed.add(k));
+        fix.changed.forEach((k) => byKey.get(k) && fixed.add(k));
+      }
+      this.patch(id, { verifying: undefined, verify: results, fixed: fixed.size ? [...fixed] : undefined });
+    } catch (e) {
       this.patch(id, { verifying: undefined });
+      if (this.errorText(e) !== 'Annulé') throw e;
     }
+  }
+
+  /** Une vidéo par verset exporté (texte surligné mot à mot), dans le sous-dossier « videos » */
+  private async renderVideos(id: string, exported: ExportResult) {
+    const api = this.api!;
+    const job = this.get(id)!;
+    const list = job.verses.filter((v) => exported.bases[this.key(v)]);
+    let n = 0;
+    for (const v of list) {
+      this.patch(id, { verifying: { stage: 'video', value: n / list.length, count: [n + 1, list.length] } });
+      await this.makeVideo(id, v, `${exported.dir}/videos/${exported.bases[this.key(v)]}.mp4`);
+      n++;
+    }
+    this.patch(id, { verifying: undefined, videoCount: n });
+  }
+
+  /** Vidéo d'un verset ; renvoie le chemin du fichier écrit */
+  async makeVideo(id: string, v: VerseSegment, out?: string): Promise<string | null> {
+    const job = this.get(id);
+    if (!job || !this.api) return null;
+    const riwaya = this.riwayaOf(job);
+    const text = await this.api.verseText(v.surah, v.ayah, riwaya);
+    const meta = this.surahs()[v.surah - 1];
+    const frames = await renderVerseFrames(v, text, {
+      surahName: meta?.en ?? String(v.surah),
+      surahArabic: meta?.name ?? '',
+      reference: v.ayah === 0 ? `${v.surah} · basmala` : `${v.surah}:${v.ayah}`,
+    });
+    const target = out ?? `${job.exportDir ?? this.settings().export.outDir}/videos/${String(v.surah).padStart(3, '0')}${String(v.ayah).padStart(3, '0')}.mp4`;
+    return this.api.renderVideo({ id, path: job.path, verse: v, frames, out: target });
   }
 
   async exportAll() {
     for (const j of this.jobs()) if (j.status === 'ready' || j.status === 'exported') await this.exportJob(j.id);
+  }
+
+  /**
+   * Traitement automatique de la liste : analyse ce qui ne l'est pas, puis exporte, vérifie et corrige
+   * chaque fichier, l'un après l'autre. Le rapport final liste ce qui reste à écouter.
+   */
+  async processAll() {
+    const ids = this.jobs()
+      .filter((j) => !j.missing)
+      .map((j) => j.id);
+    if (!ids.length) return;
+    this.stopBatch = false;
+    let done = 0;
+    for (const id of ids) {
+      if (this.stopBatch) break;
+      const j = this.get(id);
+      if (!j) continue;
+      this.batch.set({ done, total: ids.length, current: j.name });
+      this.selectedId.set(id);
+      if (!j.result || j.status === 'error') await this.analyze(id);
+      if (this.stopBatch) break;
+      const after = this.get(id);
+      if (after?.result && after.verses.length) await this.exportJob(id);
+      done++;
+    }
+    this.batch.set(null);
+  }
+
+  stopProcessing() {
+    this.stopBatch = true;
+    const j = this.selected();
+    if (j) this.cancel(j.id);
   }
 }
