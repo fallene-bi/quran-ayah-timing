@@ -52,7 +52,7 @@ const DEFAULTS: Settings = {
   },
 };
 
-const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|opus|flac|wma|webm|mp4|mkv|amr|3gp)$/i;
+const AUDIO_EXT = /\.(mp3|mpeg|mpga|mp2|wav|m4a|m4b|aac|ogg|oga|opus|flac|wma|aif|aiff|caf|webm|weba|mp4|mkv|mka|amr|3gp)$/i;
 
 /** État de l'application : fichiers, analyses, réglages (enregistrés), appels à Electron */
 @Injectable({ providedIn: 'root' })
@@ -124,10 +124,15 @@ export class SplitterService {
     this.jobs.update((list) => list.map((j) => (j.id === id ? { ...j, ...(typeof p === 'function' ? p(j) : p) } : j)));
   }
 
-  addPaths(paths: string[]) {
+  /**
+   * Ajoute des fichiers. `anyExtension` : fichiers choisis dans l'explorateur, acceptés quelle que
+   * soit leur extension (ffmpeg dira à l'analyse s'il ne sait pas les lire) ; pour un dépôt, seules
+   * les extensions audio connues sont gardées (évite d'ajouter un dossier ou une image par erreur).
+   */
+  addPaths(paths: string[], anyExtension = false) {
     const known = new Set(this.jobs().map((j) => j.path));
     const added: FileJob[] = paths
-      .filter((p) => AUDIO_EXT.test(p) && !known.has(p))
+      .filter((p) => (anyExtension || AUDIO_EXT.test(p)) && !known.has(p))
       .map((p) => ({
         id: crypto.randomUUID(),
         path: p,
@@ -145,7 +150,7 @@ export class SplitterService {
 
   async pickFiles() {
     const paths = (await this.api?.pickFiles()) ?? [];
-    return this.addPaths(paths);
+    return this.addPaths(paths, true);
   }
 
   remove(id: string) {
