@@ -68,19 +68,24 @@ function createWindow() {
   win.on('closed', () => (win = null));
 }
 
+/** Dernier dossier où des récitations ont été choisies (rouvert au prochain choix) */
+let lastAudioDir: string | undefined;
+
 const AUDIO = ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wma', 'webm', 'mp4', 'mkv', 'amr', '3gp'];
 
 function registerIpc() {
   ipcMain.handle('pick-files', async () => {
     const r = await dialog.showOpenDialog(win!, {
-      title: 'Choisir des récitations',
+      title: 'Choisir des récitations (MP3, WAV, M4A…)',
+      defaultPath: lastAudioDir ?? app.getPath('music'),
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Audio', extensions: AUDIO }, { name: 'Tous les fichiers', extensions: ['*'] }],
     });
+    if (!r.canceled && r.filePaths[0]) lastAudioDir = path.dirname(r.filePaths[0]);
     return r.canceled ? [] : r.filePaths;
   });
   ipcMain.handle('pick-folder', async () => {
-    const r = await dialog.showOpenDialog(win!, { title: 'Dossier de sortie', properties: ['openDirectory', 'createDirectory'] });
+    const r = await dialog.showOpenDialog(win!, { title: 'Dossier où enregistrer les versets découpés', properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle('quran-meta', () => loadQuran(resourcesDir).meta);

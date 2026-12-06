@@ -311,8 +311,14 @@
 
           <h3>Export</h3>
           <div class="field-row">
-            <ion-input label="Dossier de sortie" labelPlacement="stacked" [value]="s.settings().export.outDir" readonly></ion-input>
-            <ion-button fill="outline" (click)="chooseOutDir()"><ion-icon slot="start" name="folder-open-outline"></ion-icon>Choisir</ion-button>
+            <ion-input
+              label="Dossier où enregistrer les versets découpés"
+              labelPlacement="stacked"
+              [value]="s.settings().export.outDir"
+              readonly
+              helperText="Ce n’est pas ici qu’on choisit les MP3 : utilisez « Ajouter des fichiers »."
+            ></ion-input>
+            <ion-button fill="outline" (click)="chooseOutDir()"><ion-icon slot="start" name="folder-open-outline"></ion-icon>Changer de dossier</ion-button>
           </div>
           <div class="grid-2">
             <ion-select label="Format" labelPlacement="stacked" interface="popover" [value]="s.settings().export.format" (ionChange)="s.updateExport({ format: $event.detail.value })">
