@@ -1,0 +1,27 @@
+:host {
+  display: block;
+  user-select: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 132px;
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  touch-action: none;
+}
+
+.wave-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+
+  span:nth-child(2) {
+    text-align: center;
+  }
+}
