@@ -11,6 +11,8 @@ export interface AnalyzeOptions {
   startAyah: number;
   /** Pause minimale (s) prise comme coupure possible */
   minPause: number;
+  /** Affiner les frontières sans pause nette par alignement forcé (modèle CTC coranique) */
+  ctc: boolean;
 }
 
 /** Un verset repéré dans un fichier audio (ayah 0 = basmala) */
@@ -21,6 +23,13 @@ export interface VerseSegment {
   end: number;
   /** Part des mots du verset reconnus (0-1) */
   confidence: number;
+  /**
+   * Comment la coupure de début a été placée : pause entre deux morceaux, alignement forcé CTC
+   * (frontière sans pause nette), ou estimation (CTC indisponible ou peu sûr)
+   */
+  method?: 'pause' | 'ctc' | 'estimate';
+  /** Coupure de début à vérifier à l'oreille (les deux méthodes ne sont pas d'accord) */
+  check?: boolean;
   /** Ce que le modèle a entendu sur les morceaux de ce verset */
   heard: string;
 }

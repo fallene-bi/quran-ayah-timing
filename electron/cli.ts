@@ -10,7 +10,7 @@ const [file, model = 'base', surah = '0', ayah = '1'] = process.argv.slice(2);
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 analyzeFile(
   file,
-  { model: model as 'base' | 'tiny', surah: +surah, startAyah: +ayah, minPause: 0.3 },
+  { model: model as 'base' | 'tiny', surah: +surah, startAyah: +ayah, minPause: +(process.env['MIN_PAUSE'] ?? 0.3), ctc: process.env['CTC'] !== '0' },
   {
     resourcesDir: path.join(__dirname, '..', '..', 'electron', 'resources'),
     cacheDir: process.env['MODELS_DIR'] ?? path.join(os.homedir(), '.quran-verse-splitter', 'models'),

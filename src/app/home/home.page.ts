@@ -99,6 +99,28 @@ export class HomePage implements OnDestroy {
     return out;
   });
 
+  /** Versets dont la coupure de début est à vérifier à l'oreille */
+  readonly toCheck = computed(() => this.verses().map((v, i) => (v.check ? i : -1)).filter((i) => i >= 0));
+
+  /** Écoute la prochaine coupure à vérifier (2 s avant, pour entendre le passage d'un verset à l'autre) */
+  nextCheck() {
+    const list = this.toCheck();
+    if (!list.length) return;
+    const i = list.find((k) => k > this.selectedVerse()) ?? list[0];
+    const v = this.verses()[i];
+    const a = this.audio;
+    this.selectVerse(i);
+    if (!a) return;
+    a.currentTime = Math.max(0, v.start - 2);
+    this.stopAt = v.start + 2;
+    void a.play();
+  }
+
+  methodLabel(v: VerseSegment): string {
+    const how = { pause: 'coupure dans la pause entre deux passages', ctc: 'pas de pause nette : coupure placée par alignement forcé (CTC)', estimate: 'pas de pause nette : coupure estimée' };
+    return (v.method ? how[v.method] : '') + (v.check ? ' — à vérifier à l’oreille' : '');
+  }
+
   readonly counts = computed(() => {
     const jobs = this.s.jobs();
     return {

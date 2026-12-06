@@ -269,7 +269,23 @@ function snapInside(chunk: Chunk, estimates: number[], db: Float32Array): number
   return out;
 }
 
-export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o: AlignOptions): { verses: VerseSegment[]; chunks: ChunkInfo[] } {
+/** Frontière de verset située à l'intérieur d'un morceau (le récitateur n'a pas marqué de pause nette) */
+export interface InternalBoundary {
+  chunk: number;
+  /** Index (dans `verses`) du verset qui commence ici */
+  verse: number;
+  /** Premier mot du verset (index global du Coran) */
+  word: number;
+}
+
+export interface AlignResult {
+  verses: VerseSegment[];
+  chunks: ChunkInfo[];
+  matches: (ChunkMatch | null)[];
+  internal: InternalBoundary[];
+}
+
+export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o: AlignOptions): AlignResult {
   const words = items.map((it) => stripExtras(splitWords(it.text)));
   const matches: (ChunkMatch | null)[] = items.map(() => null);
   let pointer = -1;
@@ -332,6 +348,7 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
   const keys = [...new Set([...times.keys()].sort((a, b) => a - b).map((k) => `${q.words[k].surah}:${q.words[k].ayah}`))];
   const starts = new Array<number>(keys.length).fill(0);
   const inside = new Map<number, { v: number; t: number }[]>();
+  const internal: InternalBoundary[] = [];
   keys.forEach((key, v) => {
     const first = q.verseStart.get(key)!;
     const len = q.verseLength.get(key)!;
@@ -344,6 +361,7 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
       starts[v] = chunk.start - Math.min((chunk.start - prev) * 0.5, 0.35);
     } else {
       (inside.get(wt.chunk) ?? inside.set(wt.chunk, []).get(wt.chunk)!).push({ v, t: wt.time });
+      internal.push({ chunk: wt.chunk, verse: v, word: first });
     }
   });
   inside.forEach((list, c) => {
@@ -400,7 +418,9 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
       cost: mt ? Math.round(mt.cost * 100) / 100 : 1,
     };
   });
-  return { verses, chunks };
+  verses.forEach((v) => (v.method = 'pause'));
+  for (const b of internal) verses[b.verse].method = 'estimate';
+  return { verses, chunks, matches, internal };
 }
 
 const round = (t: number) => Math.round(t * 1000) / 1000;

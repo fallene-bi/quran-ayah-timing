@@ -537,6 +537,11 @@
     background: var(--warn-bg);
   }
 
+  &[data-level='ctc'] {
+    color: var(--ink-soft);
+    background: var(--surface-sunken);
+  }
+
   &[data-level='low'] {
     color: var(--danger);
     background: rgba(180, 65, 43, 0.1);
@@ -771,4 +776,22 @@
   .shortcuts {
     display: none;
   }
+}
+
+.check-btn {
+  --color: var(--warn-ink);
+  margin-left: 8px;
+}
+
+.all-good {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 12px;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.settings-body .setting-toggle {
+  margin: 0 0 14px;
 }

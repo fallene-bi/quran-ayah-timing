@@ -165,6 +165,14 @@
 
             <div class="list-tools">
               <span class="muted">{{ verses().length }} segments</span>
+              @if (toCheck().length) {
+                <ion-button size="small" fill="clear" class="check-btn" (click)="nextCheck()">
+                  <ion-icon slot="start" name="alert-circle-outline"></ion-icon>
+                  {{ toCheck().length }} coupure{{ toCheck().length > 1 ? 's' : '' }} à vérifier — écouter
+                </ion-button>
+              } @else if (verses().length) {
+                <span class="all-good"><ion-icon name="checkmark-circle"></ion-icon>Toutes les coupures sont confirmées</span>
+              }
               <span class="spacer"></span>
               <ion-button size="small" fill="clear" (click)="showChunks.set(!showChunks())">
                 {{ showChunks() ? 'Masquer' : 'Voir' }} la transcription
@@ -204,6 +212,11 @@
                     <span class="badge" [attr.data-level]="level(v.confidence)" [title]="'Mots reconnus : ' + (v.confidence * 100).toFixed(0) + ' %'">
                       {{ (v.confidence * 100).toFixed(0) }} %
                     </span>
+                    @if (v.check) {
+                      <span class="badge" data-level="fair" [title]="methodLabel(v)">à vérifier</span>
+                    } @else if (v.method === 'ctc') {
+                      <span class="badge" data-level="ctc" [title]="methodLabel(v)">CTC</span>
+                    }
                   </div>
                   <div class="verse-text arabic" dir="rtl" [title]="v.heard ? 'Entendu : ' + v.heard : ''">{{ text(v) }}</div>
                   <div class="verse-times">
@@ -297,6 +310,9 @@
               <ion-select-option [value]="m.n">{{ m.n }}. {{ m.en }} — {{ m.name }}</ion-select-option>
             }
           </ion-select>
+          <ion-toggle [checked]="s.settings().analyze.ctc" (ionChange)="s.updateAnalyze({ ctc: $event.detail.checked })" justify="space-between" class="setting-toggle">
+            Alignement fin des versets enchaînés sans pause (modèle CTC, ~240 Mo)
+          </ion-toggle>
           <ion-input
             label="Pause minimale entre deux passages (s)"
             labelPlacement="stacked"

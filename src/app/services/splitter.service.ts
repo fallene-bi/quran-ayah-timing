@@ -40,7 +40,7 @@ export interface Settings {
 const STORAGE_KEY = 'qvs.settings';
 
 const DEFAULTS: Settings = {
-  analyze: { model: 'base', surah: 0, startAyah: 1, minPause: 0.3 },
+  analyze: { model: 'base', surah: 0, startAyah: 1, minPause: 0.3, ctc: true },
   export: {
     outDir: '',
     format: 'mp3',
@@ -171,8 +171,9 @@ export class SplitterService {
       decode: [0, 0.03],
       pauses: [0.03, 0.05],
       model: [0.05, 0.1],
-      asr: [0.1, 0.98],
-      align: [0.98, 1],
+      asr: [0.1, 0.85],
+      align: [0.85, 0.86],
+      ctc: [0.86, 1],
     };
     const [a, b] = weights[p.stage] ?? [0, 1];
     this.patch(p.id, {

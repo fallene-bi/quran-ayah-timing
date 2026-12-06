@@ -19,8 +19,9 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 2. **Pauses** : énergie du signal, seuil adapté au fichier (bruit de fond / voix).
 3. **Morceaux** de ≤ 24 s coupés uniquement sur les pauses, transcrits par Tarteel.
 4. **Alignement** du texte entendu sur les 6236 versets (distance d'édition par mots, tolérante aux erreurs) : la sourate et le verset de départ sont trouvés automatiquement ; un fichier peut contenir plusieurs sourates, commencer en cours de sourate, contenir l'isti'adha ou des répétitions.
-5. **Coupures** : au milieu de la pause entre deux versets ; si deux versets sont dans le même morceau, sur la pause intérieure la plus proche de l'estimation.
-6. **Export** par ffmpeg (MP3, M4A, OGG, WAV), nom `001001.mp3` (EveryAyah) ou autre modèle, basmala à part (`…000`), collée au verset 1 ou retirée.
+5. **Coupures** : dans la pause entre deux versets (0,35 s avant la reprise de la voix, au plus la moitié du silence).
+6. **Alignement fin (CTC)** quand deux versets s'enchaînent sans pause nette : un second modèle (wav2vec2 affiné sur le Coran, `mostafanewir70/quran-recitation-ctc-onnx`, Apache 2.0, ~240 Mo) place chaque lettre dans le temps, à partir du texte connu du morceau ; la coupure est posée entre la dernière lettre du verset et la première du suivant. Si cet alignement est peu sûr, le verset est marqué « à vérifier » dans l'interface.
+7. **Export** par ffmpeg (MP3, M4A, OGG, WAV), nom `001001.mp3` (EveryAyah) ou autre modèle, basmala à part (`…000`), collée au verset 1 ou retirée.
 
 Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, ajustement ±0,1 s, raccourcis `Espace`, `↑`/`↓`, `[`/`]`.
 
@@ -34,7 +35,14 @@ Comparaison avec les minutages de mp3quran.net (modèle base) :
 | Al-Minshawi — Al-A'la | 19/19 | 0,11 s |
 | Al-Muaiqly — An-Naba' | 40/40 | 0,8 s (la référence coupe à la fin du verset précédent, ici à 0,35 s avant la voix) |
 
-Vitesse : environ 2,5 fois plus rapide que le temps réel sur un processeur de bureau.
+Versets enchaînés sans pause (test : pause minimale forcée à 3 s) — coupures sans pause nette :
+
+| Récitation | Sans CTC (≤ 0,3 s) | Avec CTC (≤ 0,3 s) | Écart médian avec CTC |
+|---|---|---|---|
+| Al-Minshawi — Al-A'la | 50 % | 100 % | 0,09 s |
+| Ash-Shuraim — Al-Mulk | 61 % | 100 % | 0,05 s |
+
+Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (modèle 4 bits, ~0,85 × le temps réel) ne tourne que sur les morceaux contenant une frontière sans pause nette.
 
 ## Structure
 
@@ -47,6 +55,7 @@ Vitesse : environ 2,5 fois plus rapide que le temps réel sur un processeur de b
 | `electron/pipeline/audio.ts` | ffmpeg, énergie, pauses, morceaux, découpe |
 | `electron/pipeline/asr.ts` | Modèles Tarteel (transformers.js + onnxruntime-node) |
 | `electron/pipeline/align.ts` | Alignement texte entendu ↔ Coran, placement des coupures |
+| `electron/pipeline/ctc.ts` | Alignement forcé CTC (Viterbi par lettre) pour les frontières sans pause |
 | `electron/pipeline/quran.ts` | Texte du Coran normalisé |
 | `electron/cli.ts`, `electron/eval.ts` | Outils : analyse en ligne de commande, mesure de précision |
 | `shared/types.ts` | Types communs Electron / Angular |

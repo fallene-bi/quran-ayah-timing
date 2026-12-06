@@ -1,7 +1,10 @@
 /** Analyse complète d'un fichier : décodage → pauses → morceaux → transcription → alignement */
 import type { AnalysisResult, AnalyzeOptions } from '../../shared/types';
 import { buildChunks, decodePcm, frameEnergy, peaks, SAMPLE_RATE, speechRegions } from './audio';
-import { alignAll, type Transcribed } from './align';
+import { alignAll, type AlignResult, type Transcribed } from './align';
+import { CTC_FRAME, forcedAlign, loadCtc } from './ctc';
+import { quietestPoint } from './audio';
+import type { QuranText } from './quran';
 import { loadAsr, transcribe } from './asr';
 import { loadQuran } from './quran';
 
@@ -44,7 +47,9 @@ export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeC
   }
 
   ctx.progress('align', 0, 'Alignement sur le texte');
-  const { verses, chunks: info } = alignAll(items, quran, db, { surah: o.surah, startAyah: o.startAyah, duration });
+  const aligned = alignAll(items, quran, db, { surah: o.surah, startAyah: o.startAyah, duration });
+  if (o.ctc && aligned.internal.length) await refineWithCtc(aligned, items, quran, pcm, db, ctx);
+  const { verses, chunks: info } = aligned;
   return { duration, peaks: peaks(pcm, Math.min(200_000, Math.ceil(duration * 50))), verses, chunks: info };
 }
 
@@ -52,4 +57,64 @@ function formatDuration(s: number): string {
   if (s < 60) return `${Math.ceil(s)} s`;
   const m = Math.floor(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/**
+ * Frontières sans pause nette : le texte du morceau est connu (étape d'alignement), le modèle CTC
+ * place chaque lettre dans le temps ; la coupure est posée au point le plus calme entre la dernière
+ * lettre du verset et la première du suivant. Si l'alignement est peu sûr, l'estimation est gardée
+ * et le verset est signalé « à vérifier ».
+ */
+async function refineWithCtc(a: AlignResult, items: Transcribed[], q: QuranText, pcm: Float32Array, db: Float32Array, ctx: AnalyzeContext) {
+  ctx.progress('ctc', 0, 'Chargement du modèle d’alignement');
+  let rt;
+  try {
+    rt = await loadCtc(ctx.cacheDir, (f) => ctx.progress('ctc', f * 0.3, `Téléchargement du modèle d’alignement ${Math.round(f * 100)} %`));
+  } catch {
+    for (const b of a.internal) a.verses[b.verse].check = true;
+    return;
+  }
+  const byChunk = new Map<number, typeof a.internal>();
+  for (const b of a.internal) (byChunk.get(b.chunk) ?? byChunk.set(b.chunk, []).get(b.chunk)!).push(b);
+  let done = 0;
+  for (const [c, list] of byChunk) {
+    if (ctx.signal.aborted) throw new Error('Annulé');
+    const mt = a.matches[c];
+    const chunk = items[c].chunk;
+    if (!mt) continue;
+    const offset = Math.max(0, chunk.start - 0.1);
+    const from = Math.floor(offset * SAMPLE_RATE);
+    const to = Math.min(pcm.length, Math.ceil((chunk.end + 0.1) * SAMPLE_RATE));
+    const em = await rt.run(pcm.slice(from, to));
+    const al = forcedAlign(rt, em, q, mt.qs, mt.qe);
+    // Alignement sûr : lettres bien reconnues en moyenne, peu de lettres sautées
+    const reliable = !!al && al.score > -2.5 && al.skipped <= Math.max(2, (mt.qe - mt.qs) / 8);
+    for (const b of list) {
+      const v = a.verses[b.verse];
+      const prev = a.verses[b.verse - 1];
+      const end = al?.words[b.word - 1 - mt.qs];
+      const start = al?.words[b.word - mt.qs];
+      if (!reliable || !end || !start || end.end < 0 || start.start < 0 || start.start < end.end) {
+        v.check = true;
+        continue;
+      }
+      const t0 = offset + (end.end + 1) * CTC_FRAME;
+      const t1 = offset + start.start * CTC_FRAME;
+      // Même règle que pour les pauses : 0,35 s de silence avant la voix (au plus la moitié du silence),
+      // calée sur le point le plus calme tout proche ; sans silence, entre les deux lettres
+      const gap = t1 - t0;
+      const target = t1 - Math.min(gap / 2, 0.35);
+      const cut = gap > 0.1 ? quietestPoint(db, Math.max(t0, target - 0.08), Math.min(t1, target + 0.08)) : (t0 + t1) / 2;
+      const old = v.start;
+      if (process.env['QVS_DEBUG']) (v as unknown as Record<string, number>)['estimated'] = old;
+      v.method = 'ctc';
+      // Désaccord avec l'estimation alors que le CTC est seulement moyennement sûr : à vérifier
+      if (Math.abs(cut - old) > 0.6 && al!.score < -0.8) v.check = true;
+      const shared = prev && Math.abs(prev.end - old) < 0.002;
+      v.start = Math.round(cut * 1000) / 1000;
+      if (shared) prev.end = v.start;
+    }
+    done++;
+    ctx.progress('ctc', 0.3 + (0.7 * done) / byChunk.size, `Alignement fin ${done}/${byChunk.size}`);
+  }
 }
