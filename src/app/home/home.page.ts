@@ -4,6 +4,7 @@ import {
   IonButton,
   IonContent,
   IonIcon,
+  IonCheckbox,
   IonInput,
   IonModal,
   IonProgressBar,
@@ -32,10 +33,16 @@ import {
   stopOutline,
   trashOutline,
   downloadOutline,
+  arrowUndoOutline,
+  arrowRedoOutline,
+  warningOutline,
+  shieldCheckmarkOutline,
+  locateOutline,
 } from 'ionicons/icons';
-import type { VerseSegment } from '../../../shared/types';
+import type { TimingFormat, VerifyItem, VerseSegment, WordTiming } from '../../../shared/types';
+import { I18nService, type Key, type Lang } from '../services/i18n.service';
 import { WaveformComponent } from '../components/waveform/waveform.component';
-import { SplitterService, type FileJob } from '../services/splitter.service';
+import { SplitterService, type FileJob, type Progress } from '../services/splitter.service';
 
 @Component({
   selector: 'app-home',
@@ -52,12 +59,27 @@ import { SplitterService, type FileJob } from '../services/splitter.service';
     IonSelectOption,
     IonInput,
     IonToggle,
+    IonCheckbox,
     IonSpinner,
     WaveformComponent,
   ],
 })
 export class HomePage implements OnDestroy {
   readonly s = inject(SplitterService);
+  readonly i18n = inject(I18nService);
+  readonly t = this.i18n.t;
+  readonly langs: { code: Lang; label: string }[] = [
+    { code: 'fr', label: 'Français' },
+    { code: 'ar', label: 'العربية' },
+    { code: 'en', label: 'English' },
+  ];
+  readonly timingFormats: { code: TimingFormat; label: string }[] = [
+    { code: 'json', label: 'JSON' },
+    { code: 'csv', label: 'CSV' },
+    { code: 'lrc', label: 'LRC' },
+    { code: 'audacity', label: 'Audacity' },
+  ];
+  private preview?: HTMLAudioElement;
   protected readonly Math = Math;
   private toast = inject(ToastController);
   private audioRef = viewChild<ElementRef<HTMLAudioElement>>('audio');
@@ -117,8 +139,93 @@ export class HomePage implements OnDestroy {
   }
 
   methodLabel(v: VerseSegment): string {
-    const how = { pause: 'coupure dans la pause entre deux passages', ctc: 'pas de pause nette : coupure placée par alignement forcé (CTC)', estimate: 'pas de pause nette : coupure estimée' };
-    return (v.method ? how[v.method] : '') + (v.check ? ' — à vérifier à l’oreille' : '');
+    return (v.method ? this.t(`method.${v.method}` as Key) : '') + (v.check ? this.t('method.check') : '');
+  }
+
+  // ——— Karaoké ———
+
+  /** Verset affiché mot à mot : celui qu'on écoute (ou le verset choisi) */
+  readonly karaoke = computed(() => this.verses()[this.selectedVerse()] ?? null);
+
+  /** Mot en cours de lecture dans le verset affiché */
+  readonly activeWord = computed(() => {
+    const v = this.karaoke();
+    const t = this.time();
+    if (!v?.words || t < v.start || t > v.end + 0.05) return -1;
+    let k = -1;
+    for (let i = 0; i < v.words.length; i++) if (v.words[i].start <= t + 0.02) k = i;
+    return k;
+  });
+
+  /** Mots du verset affiché : minutés si possible, sinon texte du Coran découpé */
+  karaokeWords(v: VerseSegment): WordTiming[] {
+    if (v.words?.length) return v.words;
+    return this.text(v)
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => ({ w, start: -1, end: -1 }));
+  }
+
+  playWord(w: WordTiming) {
+    const a = this.audio;
+    if (!a || w.start < 0) return;
+    a.currentTime = w.start;
+    this.stopAt = w.end;
+    void a.play();
+  }
+
+  computeWords() {
+    const j = this.job();
+    if (j) void this.s.computeWords(j.id);
+  }
+
+  // ——— Vérification ———
+
+  readonly verifySummary = computed(() => {
+    const list = this.job()?.verify ?? [];
+    return {
+      total: list.length,
+      ok: list.filter((x) => x.status === 'ok').length,
+      warn: list.filter((x) => x.status === 'warn').length,
+      error: list.filter((x) => x.status === 'error').length,
+      problems: list.filter((x) => x.status !== 'ok'),
+    };
+  });
+
+  issueText(item: VerifyItem): string {
+    if (!item.issues?.length) return item.detail;
+    return item.issues.map((x) => this.t(`issue.${x.k}` as Key, { n: x.n ?? 0 })).join(this.t('list.sep'));
+  }
+
+  verifyLabel(item: VerifyItem): string {
+    return item.ayah === 0 ? `${item.surah}:${this.t('verse.basmala')}` : `${item.surah}:${item.ayah}`;
+  }
+
+  playExported(item: VerifyItem) {
+    if (!this.s.api) return;
+    this.stop();
+    this.preview?.pause();
+    this.preview = new Audio(this.s.api.mediaUrl(item.file));
+    void this.preview.play();
+  }
+
+  gotoVerse(item: VerifyItem) {
+    const i = this.verses().findIndex((v) => v.surah === item.surah && (v.ayah === item.ayah || (item.ayah === 1 && v.ayah === 0)));
+    if (i >= 0) this.playVerse(i);
+  }
+
+  // ——— Textes d'état ———
+
+  progressLabel(p: Progress): string {
+    if (p.stage === 'idle') return '';
+    const dl = p.download !== undefined && p.download < 1;
+    let label: string;
+    if (dl && (p.stage === 'model' || p.stage === 'verify')) label = this.t('stage.modelDl', { p: Math.round(p.download! * 100) });
+    else if (dl && (p.stage === 'ctc' || p.stage === 'words')) label = this.t('stage.ctcDl', { p: Math.round(p.download! * 100) });
+    else label = this.t(`stage.${p.stage}` as Key);
+    if (p.count) label += ` ${p.count[0]}/${p.count[1]}`;
+    if (p.eta && p.eta > 3) label += ` · ${this.t('stage.eta', { t: this.i18n.duration(p.eta) })}`;
+    return label;
   }
 
   readonly counts = computed(() => {
@@ -132,6 +239,11 @@ export class HomePage implements OnDestroy {
 
   constructor() {
     addIcons({
+      arrowUndoOutline,
+      arrowRedoOutline,
+      warningOutline,
+      shieldCheckmarkOutline,
+      locateOutline,
       addOutline,
       alertCircleOutline,
       checkmarkCircle,
@@ -161,13 +273,14 @@ export class HomePage implements OnDestroy {
 
   ngOnDestroy() {
     cancelAnimationFrame(this.raf);
+    this.preview?.pause();
   }
 
   // ——— Fichiers ———
 
   async addFiles() {
     const n = await this.s.pickFiles();
-    if (n) void this.notify(`${n} fichier${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''}`);
+    if (n) void this.notify(this.t('files.added', { n }));
   }
 
   @HostListener('dragover', ['$event'])
@@ -188,7 +301,7 @@ export class HomePage implements OnDestroy {
     const files = Array.from(e.dataTransfer?.files ?? []);
     const paths = files.map((f) => this.s.api?.pathForFile(f) ?? '').filter(Boolean);
     const n = this.s.addPaths(paths);
-    void this.notify(n ? `${n} fichier${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''}` : 'Aucun nouveau fichier audio');
+    void this.notify(n ? this.t('files.added', { n }) : this.t('files.noneAdded'));
   }
 
   select(j: FileJob) {
@@ -196,13 +309,22 @@ export class HomePage implements OnDestroy {
   }
 
   statusLabel(j: FileJob): string {
+    if (j.missing) return this.t('status.missing');
     switch (j.status) {
       case 'idle':
-        return j.message || 'Prêt à analyser';
+        return this.t('status.idle');
       case 'error':
-        return j.error ?? 'Erreur';
+        return j.error ?? this.t('status.error');
+      case 'ready':
+      case 'exported': {
+        if (j.verifying) return this.progressLabel(j.verifying);
+        if (j.words) return this.progressLabel(j.words);
+        if (j.status === 'exported') return j.exportCount ? this.t('status.exported', { n: j.exportCount }) : this.t('status.exportedTimings');
+        const surahs = [...new Set(j.verses.map((x) => x.surah))].map((n) => this.s.surahName(n)).join(', ');
+        return this.t('status.ready', { n: j.verses.length, surah: surahs || '—' });
+      }
       default:
-        return j.message;
+        return this.progressLabel(j.progress);
     }
   }
 
@@ -218,7 +340,23 @@ export class HomePage implements OnDestroy {
     if (!j) return;
     await this.s.exportJob(j.id);
     const after = this.s.jobs().find((x) => x.id === j.id);
-    if (after?.status === 'exported') void this.notify(`${after.exportCount} fichiers dans ${after.exportDir}`);
+    if (after?.status === 'exported')
+      void this.notify(after.exportCount ? this.t('toast.exported', { n: after.exportCount, dir: after.exportDir ?? '' }) : this.t('toast.timings', { dir: after.exportDir ?? '' }));
+  }
+
+  toggleTiming(code: TimingFormat, on: boolean) {
+    const cur = this.s.settings().export.timings.filter((x) => x !== code);
+    this.s.updateExport({ timings: on ? [...cur, code] : cur });
+  }
+
+  undo() {
+    const j = this.job();
+    if (j && this.s.canUndo(j.id)) this.s.undo(j.id);
+  }
+
+  redoEdit() {
+    const j = this.job();
+    if (j && this.s.canRedo(j.id)) this.s.redo(j.id);
   }
 
   openExportDir() {
@@ -369,7 +507,7 @@ export class HomePage implements OnDestroy {
   }
 
   verseLabel(v: VerseSegment): string {
-    return v.ayah === 0 ? 'Basmala' : `${v.surah}:${v.ayah}`;
+    return v.ayah === 0 ? this.t('verse.basmala') : `${v.surah}:${v.ayah}`;
   }
 
   text(v: VerseSegment): string {
@@ -399,7 +537,20 @@ export class HomePage implements OnDestroy {
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
-    if (this.settingsOpen() || /INPUT|TEXTAREA|SELECT|ION-/.test(target.tagName) || !this.job()?.verses.length) return;
+    if (this.settingsOpen() || /INPUT|TEXTAREA|SELECT|ION-/.test(target.tagName)) return;
+    // Annuler / rétablir les retouches
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        return this.undo();
+      }
+      if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        return this.redoEdit();
+      }
+    }
+    if (!this.job()?.verses.length) return;
     const n = this.verses().length;
     const i = this.selectedVerse();
     if (e.code === 'Space') {

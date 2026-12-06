@@ -13,6 +13,8 @@ export interface AnalyzeOptions {
   minPause: number;
   /** Affiner les frontières sans pause nette par alignement forcé (modèle CTC coranique) */
   ctc: boolean;
+  /** Calculer le minutage de chaque mot après l'analyse (karaoké, export par mot) */
+  words: boolean;
 }
 
 /** Un verset repéré dans un fichier audio (ayah 0 = basmala) */
@@ -32,6 +34,53 @@ export interface VerseSegment {
   check?: boolean;
   /** Ce que le modèle a entendu sur les morceaux de ce verset */
   heard: string;
+  /** Minutage de chaque mot (alignement forcé CTC), calculé après l'analyse */
+  words?: WordTiming[];
+}
+
+export interface WordTiming {
+  /** Mot voyellé, tel qu'affiché */
+  w: string;
+  start: number;
+  end: number;
+}
+
+/** Résultat de la vérification d'un fichier exporté (retranscrit par Tarteel) */
+export interface VerifyItem {
+  surah: number;
+  ayah: number;
+  file: string;
+  /** ok : verset entier et seul · warn : un mot douteux au bord · error : verset coupé ou débordant */
+  status: 'ok' | 'warn' | 'error';
+  detail: string;
+  /** Constats structurés (pour l'affichage traduit) : k = code, n = nombre de mots */
+  issues: VerifyIssue[];
+  heard: string;
+}
+
+export type VerifyIssueKind = 'whole' | 'unclear' | 'startCut' | 'startPrev' | 'endCut' | 'endNext' | 'silent' | 'mismatch' | 'unknown' | 'unreadable';
+export interface VerifyIssue {
+  k: VerifyIssueKind;
+  n?: number;
+}
+
+export interface VerifyRequest {
+  id: string;
+  files: { file: string; surah: number; ayah: number; withBasmala: boolean }[];
+  model: AsrModel;
+}
+
+export interface WordsRequest {
+  id: string;
+  path: string;
+  verses: VerseSegment[];
+}
+
+/** Session enregistrée : fichiers, analyses et retouches, retrouvés au prochain lancement */
+export interface SavedSession {
+  version: 1;
+  selectedId: string | null;
+  jobs: unknown[];
 }
 
 /** Morceau transcrit (entre deux pauses), utile pour comprendre une erreur */
@@ -55,6 +104,7 @@ export interface AnalysisResult {
 
 export type BasmalaMode = 'separate' | 'withFirst' | 'drop';
 export type OutputFormat = 'mp3' | 'm4a' | 'wav' | 'ogg';
+export type TimingFormat = 'json' | 'csv' | 'lrc' | 'audacity';
 
 export interface ExportOptions {
   outDir: string;
@@ -68,6 +118,12 @@ export interface ExportOptions {
   basmala: BasmalaMode;
   /** Fondu d'entrée / sortie (ms) pour éviter les clics */
   fadeMs: number;
+  /** Découper l'audio (sinon seuls les minutages sont écrits) */
+  audio: boolean;
+  /** Fichiers de minutage à écrire à côté des versets */
+  timings: TimingFormat[];
+  /** Retranscrire chaque fichier exporté pour vérifier qu'il contient son verset, entier et seul */
+  verify: boolean;
 }
 
 export interface ExportRequest {
@@ -78,7 +134,10 @@ export interface ExportRequest {
 }
 
 export interface ExportResult {
-  files: string[];
+  /** Fichiers audio écrits, avec le verset qu'ils contiennent */
+  files: { file: string; surah: number; ayah: number; withBasmala: boolean }[];
+  /** Fichiers de minutage écrits */
+  timingFiles: string[];
   dir: string;
 }
 
@@ -88,7 +147,20 @@ export interface JobProgress {
   stage: string;
   /** 0-1 */
   progress: number;
+  /** Texte de secours (français) ; l'interface compose sa phrase à partir des champs suivants */
   message?: string;
+  /** Avancement : [fait, total] */
+  count?: [number, number];
+  /** Temps restant estimé (s) */
+  eta?: number;
+  /** Téléchargement d'un modèle en cours (0-1) */
+  download?: number;
+}
+
+export interface ProgressExtra {
+  count?: [number, number];
+  eta?: number;
+  download?: number;
 }
 
 export interface SurahMeta {
@@ -114,6 +186,11 @@ export interface SplitterApi {
   analyze(id: string, path: string, options: AnalyzeOptions): Promise<AnalysisResult>;
   cancel(id: string): Promise<void>;
   exportVerses(request: ExportRequest): Promise<ExportResult>;
+  verify(request: VerifyRequest): Promise<VerifyItem[]>;
+  computeWords(request: WordsRequest): Promise<VerseSegment[]>;
+  saveSession(session: SavedSession): Promise<void>;
+  loadSession(): Promise<SavedSession | null>;
+  fileExists(path: string): Promise<boolean>;
   openPath(path: string): Promise<void>;
   modelStatus(): Promise<ModelStatus[]>;
   defaultOutDir(): Promise<string>;

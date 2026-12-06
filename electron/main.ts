@@ -4,16 +4,18 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import type { AnalysisResult, AnalyzeOptions, AsrModel, ExportRequest, JobProgress } from '../shared/types';
+import type { AnalysisResult, AnalyzeOptions, AsrModel, ExportRequest, JobProgress, SavedSession, VerifyItem, VerifyRequest, VerseSegment, WordsRequest } from '../shared/types';
 import { exportVerses } from './exporter';
 import { isDownloaded } from './pipeline/asr';
 import { loadQuran } from './pipeline/quran';
-import type { WorkerIn, WorkerOut } from './worker';
+import type { WorkerIn, WorkerJob, WorkerOut } from './worker';
 
 const isDev = !app.isPackaged && process.env['ELECTRON_DEV'] === '1';
 const root = path.join(__dirname, '..', '..');
 const resourcesDir = app.isPackaged ? path.join(process.resourcesPath, 'resources') : path.join(root, 'electron', 'resources');
 const cacheDir = path.join(app.getPath('userData'), 'models');
+// Tests : profil séparé (réglages, session) sans toucher à celui de l'utilisateur ; les modèles restent partagés
+if (!app.isPackaged && process.env['QVS_PROFILE']) app.setPath('userData', process.env['QVS_PROFILE']);
 
 // media://local/<chemin encodé> : lecture des fichiers audio choisis (avec Range pour se déplacer)
 protocol.registerSchemesAsPrivileged([
@@ -22,7 +24,8 @@ protocol.registerSchemesAsPrivileged([
 
 let win: BrowserWindow | null = null;
 let worker: Worker | null = null;
-const pending = new Map<string, { resolve: (r: AnalysisResult) => void; reject: (e: Error) => void }>();
+const pending = new Map<string, { resolve: (r: unknown) => void; reject: (e: Error) => void }>();
+const sessionFile = path.join(app.getPath('userData'), 'session.json');
 
 function sendProgress(p: JobProgress) {
   win?.webContents.send('progress', p);
@@ -32,11 +35,14 @@ function getWorker(): Worker {
   if (worker) return worker;
   worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { resourcesDir, cacheDir } });
   worker.on('message', (msg: WorkerOut) => {
-    if (msg.type === 'progress') sendProgress(msg);
+    if (msg.type === 'progress') {
+      const { type: _t, key: _k, ...p } = msg;
+      sendProgress(p);
+    }
     else {
-      const job = pending.get(msg.id);
-      pending.delete(msg.id);
-      if (msg.type === 'result') job?.resolve(msg.result as AnalysisResult);
+      const job = pending.get(msg.key);
+      pending.delete(msg.key);
+      if (msg.type === 'result') job?.resolve(msg.result);
       else job?.reject(new Error(msg.message));
     }
   });
@@ -46,6 +52,15 @@ function getWorker(): Worker {
     worker = null;
   });
   return worker;
+}
+
+/** Envoie une tâche au worker ; la clé `${type}:${id}` permet de l'annuler */
+function runJob<T>(job: WorkerJob): Promise<T> {
+  const key = `${job.kind}:${job.id}`;
+  return new Promise<T>((resolve, reject) => {
+    pending.set(key, { resolve: resolve as (r: unknown) => void, reject });
+    getWorker().postMessage({ type: 'job', key, job } satisfies WorkerIn);
+  });
 }
 
 function createWindow() {
@@ -132,17 +147,28 @@ function registerIpc() {
   ipcMain.handle('default-out-dir', () => path.join(app.getPath('music'), 'Versets'));
   ipcMain.handle('model-status', () => (['base', 'tiny'] as AsrModel[]).map((model) => ({ model, downloaded: isDownloaded(model, cacheDir) })));
   ipcMain.handle('open-path', (_e, p: string) => shell.openPath(p));
-  ipcMain.handle('analyze', (_e, id: string, file: string, options: AnalyzeOptions) => {
-    return new Promise<AnalysisResult>((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      getWorker().postMessage({ type: 'analyze', id, path: file, options } satisfies WorkerIn);
-    });
-  });
+  ipcMain.handle('analyze', (_e, id: string, file: string, options: AnalyzeOptions) => runJob<AnalysisResult>({ kind: 'analyze', id, path: file, options }));
+  ipcMain.handle('words', (_e, request: WordsRequest) => runJob<VerseSegment[]>({ kind: 'words', id: request.id, request }));
+  ipcMain.handle('verify', (_e, request: VerifyRequest) => runJob<VerifyItem[]>({ kind: 'verify', id: request.id, request }));
   ipcMain.handle('cancel', (_e, id: string) => {
-    worker?.postMessage({ type: 'cancel', id } satisfies WorkerIn);
+    for (const kind of ['analyze', 'words', 'verify']) worker?.postMessage({ type: 'cancel', key: `${kind}:${id}` } satisfies WorkerIn);
+  });
+  ipcMain.handle('file-exists', (_e, p: string) => fs.existsSync(p));
+  ipcMain.handle('save-session', (_e, session: SavedSession) => {
+    // Écriture atomique : un arrêt brutal ne laisse jamais un fichier à moitié écrit
+    const tmp = `${sessionFile}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(session));
+    fs.renameSync(tmp, sessionFile);
+  });
+  ipcMain.handle('load-session', () => {
+    try {
+      return JSON.parse(fs.readFileSync(sessionFile, 'utf8')) as SavedSession;
+    } catch {
+      return null;
+    }
   });
   ipcMain.handle('export', (_e, req: ExportRequest) =>
-    exportVerses(req, loadQuran(resourcesDir).meta, (progress, message) => sendProgress({ id: req.id, stage: 'export', progress, message })),
+    exportVerses(req, loadQuran(resourcesDir).meta, (progress, message, extra) => sendProgress({ id: req.id, stage: 'export', progress, message, ...extra })),
   );
 }
 

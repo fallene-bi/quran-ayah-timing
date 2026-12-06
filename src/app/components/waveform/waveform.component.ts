@@ -1,5 +1,6 @@
-import { Component, ElementRef, afterRenderEffect, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, inject, input, output, signal, viewChild } from '@angular/core';
 import type { VerseSegment } from '../../../../shared/types';
+import { I18nService } from '../../services/i18n.service';
 
 /**
  * Forme d'onde : versets en bandes alternées, verset choisi en surbrillance, tête de lecture.
@@ -20,13 +21,14 @@ import type { VerseSegment } from '../../../../shared/types';
     ></canvas>
     <div class="wave-hint">
       <span>{{ fmt(view().start) }}</span>
-      <span>Molette : zoom · Maj + molette : défiler · Glisser une ligne : ajuster la coupure</span>
+      <span class="wave-help">{{ t('wave.hint') }}</span>
       <span>{{ fmt(view().end) }}</span>
     </div>
   `,
   styleUrl: './waveform.component.scss',
 })
 export class WaveformComponent {
+  readonly t = inject(I18nService).t;
   readonly peaks = input<number[]>([]);
   readonly duration = input(0);
   readonly verses = input<VerseSegment[]>([]);

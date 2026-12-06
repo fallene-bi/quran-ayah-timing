@@ -1,5 +1,5 @@
 /** Analyse complète d'un fichier : décodage → pauses → morceaux → transcription → alignement */
-import type { AnalysisResult, AnalyzeOptions } from '../../shared/types';
+import type { AnalysisResult, AnalyzeOptions, ProgressExtra } from '../../shared/types';
 import { buildChunks, decodePcm, frameEnergy, peaks, SAMPLE_RATE, speechRegions } from './audio';
 import { alignAll, type AlignResult, type Transcribed } from './align';
 import { CTC_FRAME, forcedAlign, loadCtc } from './ctc';
@@ -12,7 +12,7 @@ export interface AnalyzeContext {
   resourcesDir: string;
   cacheDir: string;
   signal: AbortSignal;
-  progress: (stage: string, fraction: number, message?: string) => void;
+  progress: (stage: string, fraction: number, message?: string, extra?: ProgressExtra) => void;
 }
 
 export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeContext): Promise<AnalysisResult> {
@@ -29,7 +29,7 @@ export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeC
   const quran = loadQuran(ctx.resourcesDir);
 
   ctx.progress('model', 0, 'Chargement du modèle Tarteel');
-  const asr = await loadAsr(o.model, ctx.cacheDir, (f) => ctx.progress('model', f, `Téléchargement du modèle ${Math.round(f * 100)} %`));
+  const asr = await loadAsr(o.model, ctx.cacheDir, (f) => ctx.progress('model', f, `Téléchargement du modèle ${Math.round(f * 100)} %`, { download: f }));
   check();
 
   const items: Transcribed[] = [];
@@ -43,12 +43,21 @@ export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeC
     items.push({ chunk: c, text });
     const done = (i + 1) / chunks.length;
     const left = ((Date.now() - t0) / (i + 1)) * (chunks.length - i - 1);
-    ctx.progress('asr', done, `Transcription ${i + 1}/${chunks.length}${i > 1 ? ` · reste ~${formatDuration(left / 1000)}` : ''}`);
+    ctx.progress('asr', done, `Transcription ${i + 1}/${chunks.length}${i > 1 ? ` · reste ~${formatDuration(left / 1000)}` : ''}`, {
+      count: [i + 1, chunks.length],
+      eta: i > 1 ? left / 1000 : undefined,
+    });
   }
 
   ctx.progress('align', 0, 'Alignement sur le texte');
   const aligned = alignAll(items, quran, db, { surah: o.surah, startAyah: o.startAyah, duration });
+  // CTC seulement pour les frontières sans vraie pause : une pause intérieure nette (≥ CTC_MIN_PAUSE)
+  // retenue par l'alignement suffit (mesuré aussi juste que le CTC, sans son coût)
+  const minPause = +(process.env['CTC_MIN_PAUSE'] ?? 0.45);
+  aligned.internal = aligned.internal.filter((b) => b.pause < minPause);
   if (o.ctc && aligned.internal.length) await refineWithCtc(aligned, items, quran, pcm, db, ctx);
+  // Sans CTC, une frontière sans pause nette n'est qu'une estimation : à vérifier à l'oreille
+  else for (const b of aligned.internal) aligned.verses[b.verse].check = true;
   const { verses, chunks: info } = aligned;
   return { duration, peaks: peaks(pcm, Math.min(200_000, Math.ceil(duration * 50))), verses, chunks: info };
 }
@@ -69,7 +78,7 @@ async function refineWithCtc(a: AlignResult, items: Transcribed[], q: QuranText,
   ctx.progress('ctc', 0, 'Chargement du modèle d’alignement');
   let rt;
   try {
-    rt = await loadCtc(ctx.cacheDir, (f) => ctx.progress('ctc', f * 0.3, `Téléchargement du modèle d’alignement ${Math.round(f * 100)} %`));
+    rt = await loadCtc(ctx.cacheDir, (f) => ctx.progress('ctc', f * 0.3, `Téléchargement du modèle d’alignement ${Math.round(f * 100)} %`, { download: f }));
   } catch {
     for (const b of a.internal) a.verses[b.verse].check = true;
     return;
@@ -115,6 +124,6 @@ async function refineWithCtc(a: AlignResult, items: Transcribed[], q: QuranText,
       if (shared) prev.end = v.start;
     }
     done++;
-    ctx.progress('ctc', 0.3 + (0.7 * done) / byChunk.size, `Alignement fin ${done}/${byChunk.size}`);
+    ctx.progress('ctc', 0.3 + (0.7 * done) / byChunk.size, `Alignement fin ${done}/${byChunk.size}`, { count: [done, byChunk.size] });
   }
 }

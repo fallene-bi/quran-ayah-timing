@@ -5,24 +5,29 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">۞</div>
         <div>
-          <h1>Découpeur de versets</h1>
-          <p>Reconnaissance Tarteel · hors ligne après le premier usage</p>
+          <h1>{{ t('app.title') }}</h1>
+          <p>{{ t('app.subtitle') }}</p>
         </div>
       </div>
       <div class="top-actions">
         <ion-button fill="outline" (click)="addFiles()">
           <ion-icon slot="start" name="add-outline"></ion-icon>
-          Ajouter des fichiers
+          {{ t('top.add') }}
         </ion-button>
         <ion-button [disabled]="!counts().todo" (click)="s.analyzeAll()">
           <ion-icon slot="start" name="sparkles-outline"></ion-icon>
-          Analyser tout @if (counts().todo) {<span class="pill">{{ counts().todo }}</span>}
+          {{ t('top.analyzeAll') }} @if (counts().todo) {<span class="pill">{{ counts().todo }}</span>}
         </ion-button>
         <ion-button fill="outline" [disabled]="!counts().ready" (click)="s.exportAll()">
           <ion-icon slot="start" name="download-outline"></ion-icon>
-          Exporter tout
+          {{ t('top.exportAll') }}
         </ion-button>
-        <ion-button fill="clear" class="icon-only" (click)="settingsOpen.set(true)" aria-label="Réglages">
+        <div class="lang-switch" role="group" [attr.aria-label]="t('settings.language')">
+          @for (l of langs; track l.code) {
+            <button [class.on]="i18n.lang() === l.code" (click)="i18n.lang.set(l.code)" [attr.lang]="l.code">{{ l.code === 'ar' ? 'ع' : l.code.toUpperCase() }}</button>
+          }
+        </div>
+        <ion-button fill="clear" class="icon-only" (click)="settingsOpen.set(true)" [attr.aria-label]="t('top.settings')">
           <ion-icon slot="icon-only" name="settings-outline"></ion-icon>
         </ion-button>
       </div>
@@ -31,7 +36,7 @@
     @if (!s.available) {
       <div class="banner">
         <ion-icon name="alert-circle-outline"></ion-icon>
-        Interface ouverte hors d’Electron : lancez <code>npm run electron:dev</code> pour analyser et découper.
+        {{ t('banner.noElectron') }}
       </div>
     }
 
@@ -39,31 +44,39 @@
       <!-- Liste des fichiers -->
       <aside class="files">
         <div class="files-head">
-          <span>Fichiers</span>
+          <span>{{ t('files.title') }}</span>
           <span class="muted">{{ counts().total }}</span>
         </div>
         <div class="files-list">
           @for (j of s.jobs(); track j.id) {
-            <button class="file" [class.active]="j.id === s.selectedId()" [attr.data-status]="j.status" (click)="select(j)">
+            <button class="file" [class.active]="j.id === s.selectedId()" [attr.data-status]="j.missing ? 'error' : j.status" (click)="select(j)">
               <div class="file-icon">
-                @switch (j.status) {
-                  @case ('analyzing') { <ion-spinner name="crescent"></ion-spinner> }
-                  @case ('exporting') { <ion-spinner name="crescent"></ion-spinner> }
-                  @case ('queued') { <ion-spinner name="dots"></ion-spinner> }
-                  @case ('ready') { <ion-icon name="checkmark-circle"></ion-icon> }
-                  @case ('exported') { <ion-icon name="checkmark-circle"></ion-icon> }
-                  @case ('error') { <ion-icon name="alert-circle-outline"></ion-icon> }
-                  @default { <ion-icon name="musical-notes-outline"></ion-icon> }
+                @if (j.words || j.verifying) {
+                  <ion-spinner name="crescent"></ion-spinner>
+                } @else {
+                  @switch (j.status) {
+                    @case ('analyzing') { <ion-spinner name="crescent"></ion-spinner> }
+                    @case ('exporting') { <ion-spinner name="crescent"></ion-spinner> }
+                    @case ('queued') { <ion-spinner name="dots"></ion-spinner> }
+                    @case ('ready') { <ion-icon name="checkmark-circle"></ion-icon> }
+                    @case ('exported') { <ion-icon name="checkmark-circle"></ion-icon> }
+                    @case ('error') { <ion-icon name="alert-circle-outline"></ion-icon> }
+                    @default { <ion-icon [name]="j.missing ? 'alert-circle-outline' : 'musical-notes-outline'"></ion-icon> }
+                  }
                 }
               </div>
               <div class="file-main">
                 <div class="file-name" [title]="j.path">{{ j.name }}</div>
                 <div class="file-status">{{ statusLabel(j) }}</div>
                 @if (j.status === 'analyzing' || j.status === 'exporting') {
-                  <ion-progress-bar [value]="j.progress"></ion-progress-bar>
+                  <ion-progress-bar [value]="j.progress.value"></ion-progress-bar>
+                } @else if (j.verifying) {
+                  <ion-progress-bar [value]="j.verifying.value"></ion-progress-bar>
+                } @else if (j.words) {
+                  <ion-progress-bar [value]="j.words.value"></ion-progress-bar>
                 }
               </div>
-              <span class="file-remove" role="button" tabindex="0" aria-label="Retirer" (click)="$event.stopPropagation(); s.remove(j.id)">
+              <span class="file-remove" role="button" tabindex="0" [attr.aria-label]="t('files.remove')" (click)="$event.stopPropagation(); s.remove(j.id)">
                 <ion-icon name="close-outline"></ion-icon>
               </span>
             </button>
@@ -71,7 +84,7 @@
         </div>
         <button class="dropzone" (click)="addFiles()">
           <ion-icon name="cloud-upload-outline"></ion-icon>
-          <span><strong>Déposer des récitations ici</strong><br />MP3, WAV, M4A, OGG, FLAC… plusieurs à la fois</span>
+          <span><strong>{{ t('files.drop') }}</strong><br />{{ t('files.dropHint') }}</span>
         </button>
       </aside>
 
@@ -81,28 +94,35 @@
           <section class="detail-head">
             <div class="detail-title">
               <h2 [title]="j.path">{{ j.name }}</h2>
-              <p>{{ j.status === 'error' ? j.error : j.message }}</p>
+              <p>{{ statusLabel(j) }}</p>
             </div>
             <div class="detail-actions">
               @switch (j.status) {
                 @case ('idle') {
-                  <ion-button (click)="s.analyze(j.id)"><ion-icon slot="start" name="sparkles-outline"></ion-icon>Analyser</ion-button>
+                  <ion-button [disabled]="j.missing" (click)="s.analyze(j.id)"><ion-icon slot="start" name="sparkles-outline"></ion-icon>{{ t('action.analyze') }}</ion-button>
                 }
                 @case ('error') {
-                  <ion-button (click)="s.analyze(j.id)"><ion-icon slot="start" name="refresh-outline"></ion-icon>Réessayer</ion-button>
+                  <ion-button [disabled]="j.missing" (click)="s.analyze(j.id)"><ion-icon slot="start" name="refresh-outline"></ion-icon>{{ t('action.retry') }}</ion-button>
                 }
                 @case ('queued') {
-                  <ion-button fill="outline" color="medium" (click)="s.cancel(j.id)"><ion-icon slot="start" name="stop-outline"></ion-icon>Annuler</ion-button>
+                  <ion-button fill="outline" color="medium" (click)="s.cancel(j.id)"><ion-icon slot="start" name="stop-outline"></ion-icon>{{ t('action.cancel') }}</ion-button>
                 }
                 @case ('analyzing') {
-                  <ion-button fill="outline" color="medium" (click)="s.cancel(j.id)"><ion-icon slot="start" name="stop-outline"></ion-icon>Annuler</ion-button>
+                  <ion-button fill="outline" color="medium" (click)="s.cancel(j.id)"><ion-icon slot="start" name="stop-outline"></ion-icon>{{ t('action.cancel') }}</ion-button>
                 }
                 @default {
-                  @if (j.exportDir) {
-                    <ion-button fill="outline" (click)="openExportDir()"><ion-icon slot="start" name="folder-open-outline"></ion-icon>Ouvrir le dossier</ion-button>
+                  @if (j.words || j.verifying) {
+                    <ion-button fill="outline" color="medium" (click)="s.cancel(j.id)"><ion-icon slot="start" name="stop-outline"></ion-icon>{{ t('action.cancel') }}</ion-button>
                   }
-                  <ion-button [disabled]="j.status === 'exporting' || !j.verses.length" (click)="exportCurrent()">
-                    <ion-icon slot="start" name="download-outline"></ion-icon>Exporter {{ j.verses.length }} versets
+                  @if (j.exportDir) {
+                    <ion-button fill="outline" (click)="openExportDir()"><ion-icon slot="start" name="folder-open-outline"></ion-icon>{{ t('action.openDir') }}</ion-button>
+                  }
+                  <ion-button
+                    [disabled]="j.status === 'exporting' || !!j.verifying || !j.verses.length || j.missing || (!s.settings().export.audio && !s.settings().export.timings.length)"
+                    (click)="exportCurrent()"
+                  >
+                    <ion-icon slot="start" name="download-outline"></ion-icon>
+                    {{ s.settings().export.audio ? t('action.export', { n: j.verses.length }) : t('action.exportTimings') }}
                   </ion-button>
                 }
               }
@@ -112,33 +132,30 @@
           @if (j.status === 'analyzing' || j.status === 'queued') {
             <section class="progress-card">
               <div class="progress-row">
-                <span>{{ j.message }}</span>
-                <span class="num">{{ (j.progress * 100).toFixed(0) }} %</span>
+                <span>{{ progressLabel(j.progress) }}</span>
+                <span class="num">{{ (j.progress.value * 100).toFixed(0) }} %</span>
               </div>
-              <ion-progress-bar [value]="j.progress"></ion-progress-bar>
-              <p class="muted">
-                Le fichier est découpé aux pauses, chaque morceau est transcrit par le modèle Tarteel, puis le texte est aligné
-                sur le Coran pour trouver la sourate et chaque verset.
-              </p>
+              <ion-progress-bar [value]="j.progress.value"></ion-progress-bar>
+              <p class="muted">{{ t('progress.explain') }}</p>
             </section>
           }
 
           @if (j.result) {
             <section class="player">
               <div class="transport">
-                <ion-button fill="clear" class="icon-only" (click)="playVerse(Math.max(0, selectedVerse() - 1))" aria-label="Verset précédent">
+                <ion-button fill="clear" class="icon-only flip" (click)="playVerse(Math.max(0, selectedVerse() - 1))" [attr.aria-label]="t('player.prev')">
                   <ion-icon slot="icon-only" name="play-skip-back-outline"></ion-icon>
                 </ion-button>
-                <ion-button class="play" shape="round" (click)="togglePlay()" [attr.aria-label]="playing() ? 'Pause' : 'Lecture'">
+                <ion-button class="play" shape="round" (click)="togglePlay()" [attr.aria-label]="playing() ? t('player.pause') : t('player.play')">
                   <ion-icon slot="icon-only" [name]="playing() ? 'pause-outline' : 'play-outline'"></ion-icon>
                 </ion-button>
-                <ion-button fill="clear" class="icon-only" (click)="playVerse(Math.min(verses().length - 1, selectedVerse() + 1))" aria-label="Verset suivant">
+                <ion-button fill="clear" class="icon-only flip" (click)="playVerse(Math.min(verses().length - 1, selectedVerse() + 1))" [attr.aria-label]="t('player.next')">
                   <ion-icon slot="icon-only" name="play-skip-forward-outline"></ion-icon>
                 </ion-button>
                 <span class="clock num">{{ fmt(time()) }} <span class="muted">/ {{ fmt(j.result.duration) }}</span></span>
               </div>
               <div class="shortcuts muted">
-                <kbd>Espace</kbd> lecture · <kbd>↑</kbd><kbd>↓</kbd> verset · <kbd>[</kbd><kbd>]</kbd> début / fin à la tête de lecture
+                <kbd>{{ t('key.space') }}</kbd> · <kbd>↑</kbd><kbd>↓</kbd> · <kbd>[</kbd><kbd>]</kbd> · <kbd>Ctrl+Z</kbd>
               </div>
             </section>
 
@@ -153,32 +170,111 @@
               (boundary)="moveEdge($event.index, $event.edge, $event.time)"
             ></app-waveform>
 
+            <!-- Lecture mot à mot -->
+            @if (karaoke(); as kv) {
+              <section class="karaoke" [attr.data-has-words]="!!kv.words">
+                <div class="karaoke-head">
+                  <span class="karaoke-ref">{{ verseLabel(kv) }} · {{ s.surahName(kv.surah) }}</span>
+                  <span class="muted">
+                    @if (kv.words) {
+                      {{ t('karaoke.hint') }}
+                    } @else if (j.words) {
+                      {{ t('karaoke.computing') }}
+                    } @else {
+                      {{ t('karaoke.missing') }}
+                      <button class="link" (click)="computeWords()">{{ t('karaoke.compute') }}</button>
+                    }
+                  </span>
+                </div>
+                <p class="karaoke-text arabic" dir="rtl" lang="ar">
+                  @for (w of karaokeWords(kv); track $index) {
+                    <span
+                      class="w"
+                      [class.on]="$index === activeWord()"
+                      [class.past]="$index < activeWord()"
+                      [class.timed]="w.start >= 0"
+                      (click)="playWord(w)"
+                      >{{ w.w }}</span
+                    >{{ ' ' }}
+                  }
+                </p>
+              </section>
+            }
+
             @if (missing().length) {
               <div class="warning">
                 <ion-icon name="alert-circle-outline"></ion-icon>
-                <span>
-                  Versets non trouvés : <strong>{{ missing().slice(0, 12).join(', ') }}{{ missing().length > 12 ? '…' : '' }}</strong>.
-                  Récitation sautée, ou reconnue dans le verset voisin : écoutez autour et ajustez les coupures.
-                </span>
+                <span>{{ t('missing.text', { list: missing().slice(0, 12).join(', ') + (missing().length > 12 ? '…' : '') }) }}</span>
               </div>
             }
 
+            <!-- Vérification des fichiers exportés -->
+            @if (j.verifying) {
+              <section class="verify-card">
+                <div class="verify-head">
+                  <ion-icon name="shield-checkmark-outline"></ion-icon>
+                  <strong>{{ t('verify.title') }}</strong>
+                  <span class="spacer"></span>
+                  <span class="muted">{{ progressLabel(j.verifying) }}</span>
+                </div>
+                <ion-progress-bar [value]="j.verifying.value"></ion-progress-bar>
+                <p class="muted">{{ t('verify.running') }}</p>
+              </section>
+            } @else if (j.verify?.length) {
+              <section class="verify-card" [attr.data-state]="verifySummary().error ? 'error' : verifySummary().warn ? 'warn' : 'ok'">
+                <div class="verify-head">
+                  <ion-icon [name]="verifySummary().problems.length ? 'warning-outline' : 'shield-checkmark-outline'"></ion-icon>
+                  <strong>{{ t('verify.summary', { ok: verifySummary().ok, total: verifySummary().total }) }}</strong>
+                  @if (verifySummary().warn) {
+                    <span class="badge" data-level="fair">{{ t('verify.warn', { n: verifySummary().warn }) }}</span>
+                  }
+                  @if (verifySummary().error) {
+                    <span class="badge" data-level="low">{{ t('verify.error', { n: verifySummary().error }) }}</span>
+                  }
+                </div>
+                @if (!verifySummary().problems.length) {
+                  <p class="muted">{{ t('verify.allOk') }}</p>
+                } @else {
+                  <ul class="verify-list">
+                    @for (item of verifySummary().problems; track item.file) {
+                      <li [attr.data-status]="item.status">
+                        <span class="num verify-ref">{{ verifyLabel(item) }}</span>
+                        <span class="verify-detail" [title]="item.heard ? t('verify.heard', { t: item.heard }) : ''">{{ issueText(item) }}</span>
+                        <ion-button size="small" fill="clear" class="icon-only" (click)="playExported(item)" [attr.aria-label]="t('verify.playFile')" [title]="t('verify.playFile')">
+                          <ion-icon slot="icon-only" name="play-outline"></ion-icon>
+                        </ion-button>
+                        <ion-button size="small" fill="clear" class="icon-only" (click)="gotoVerse(item)" [attr.aria-label]="t('verify.goto')" [title]="t('verify.goto')">
+                          <ion-icon slot="icon-only" name="locate-outline"></ion-icon>
+                        </ion-button>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+            }
+
             <div class="list-tools">
-              <span class="muted">{{ verses().length }} segments</span>
+              <span class="muted">{{ t('list.segments', { n: verses().length }) }}</span>
               @if (toCheck().length) {
                 <ion-button size="small" fill="clear" class="check-btn" (click)="nextCheck()">
                   <ion-icon slot="start" name="alert-circle-outline"></ion-icon>
-                  {{ toCheck().length }} coupure{{ toCheck().length > 1 ? 's' : '' }} à vérifier — écouter
+                  {{ t('list.toCheck', { n: toCheck().length }) }}
                 </ion-button>
               } @else if (verses().length) {
-                <span class="all-good"><ion-icon name="checkmark-circle"></ion-icon>Toutes les coupures sont confirmées</span>
+                <span class="all-good"><ion-icon name="checkmark-circle"></ion-icon>{{ t('list.allGood') }}</span>
               }
               <span class="spacer"></span>
+              <ion-button size="small" fill="clear" class="icon-only flip" [disabled]="!s.canUndo(j.id)" (click)="undo()" [attr.aria-label]="t('list.undo')" [title]="t('list.undo')">
+                <ion-icon slot="icon-only" name="arrow-undo-outline"></ion-icon>
+              </ion-button>
+              <ion-button size="small" fill="clear" class="icon-only flip" [disabled]="!s.canRedo(j.id)" (click)="redoEdit()" [attr.aria-label]="t('list.redo')" [title]="t('list.redo')">
+                <ion-icon slot="icon-only" name="arrow-redo-outline"></ion-icon>
+              </ion-button>
               <ion-button size="small" fill="clear" (click)="showChunks.set(!showChunks())">
-                {{ showChunks() ? 'Masquer' : 'Voir' }} la transcription
+                {{ showChunks() ? t('list.hideText') : t('list.showText') }}
               </ion-button>
               <ion-button size="small" fill="clear" (click)="reset()">
-                <ion-icon slot="start" name="refresh-outline"></ion-icon>Annuler mes retouches
+                <ion-icon slot="start" name="refresh-outline"></ion-icon>{{ t('list.reset') }}
               </ion-button>
             </div>
 
@@ -187,7 +283,7 @@
                 @for (c of j.result.chunks; track $index) {
                   <div class="chunk" [class.off]="!c.from" (click)="seek(c.start)">
                     <span class="num muted">{{ fmt(c.start) }}</span>
-                    <span class="chunk-ref">{{ c.from ? c.from[0] + ':' + c.from[1] + ' → ' + c.to![0] + ':' + c.to![1] : 'hors Coran' }}</span>
+                    <span class="chunk-ref num">{{ c.from ? c.from[0] + ':' + c.from[1] + ' → ' + c.to![0] + ':' + c.to![1] : t('list.outsideQuran') }}</span>
                     <span class="arabic" dir="rtl">{{ c.text }}</span>
                   </div>
                 }
@@ -204,35 +300,35 @@
                   </div>
                 }
                 <div class="verse" [class.active]="i === selectedVerse()" [attr.data-i]="i" (click)="selectVerse(i, false)" (dblclick)="playVerse(i)">
-                  <ion-button fill="clear" class="icon-only verse-play" (click)="playVerse(i, $event)" aria-label="Écouter le verset">
+                  <ion-button fill="clear" class="icon-only verse-play" (click)="playVerse(i, $event)" [attr.aria-label]="t('verse.play')">
                     <ion-icon slot="icon-only" name="play-outline"></ion-icon>
                   </ion-button>
                   <div class="verse-ref">
                     <strong>{{ v.ayah === 0 ? 'ب' : v.ayah }}</strong>
-                    <span class="badge" [attr.data-level]="level(v.confidence)" [title]="'Mots reconnus : ' + (v.confidence * 100).toFixed(0) + ' %'">
+                    <span class="badge" [attr.data-level]="level(v.confidence)" [title]="t('verse.recognized', { p: (v.confidence * 100).toFixed(0) })">
                       {{ (v.confidence * 100).toFixed(0) }} %
                     </span>
                     @if (v.check) {
-                      <span class="badge" data-level="fair" [title]="methodLabel(v)">à vérifier</span>
+                      <span class="badge" data-level="fair" [title]="methodLabel(v)">{{ t('verse.check') }}</span>
                     } @else if (v.method === 'ctc') {
                       <span class="badge" data-level="ctc" [title]="methodLabel(v)">CTC</span>
                     }
                   </div>
-                  <div class="verse-text arabic" dir="rtl" [title]="v.heard ? 'Entendu : ' + v.heard : ''">{{ text(v) }}</div>
+                  <div class="verse-text arabic" dir="rtl" [title]="v.heard ? t('verse.heard', { t: v.heard }) : ''">{{ text(v) }}</div>
                   <div class="verse-times">
                     <div class="edge">
-                      <button (click)="nudge(i, 'start', -0.1, $event)" title="Début −0,1 s">−</button>
-                      <span class="num" (click)="edgeToPlayhead(i, 'start', $event)" title="Mettre le début à la tête de lecture">{{ fmt(v.start) }}</span>
-                      <button (click)="nudge(i, 'start', 0.1, $event)" title="Début +0,1 s">+</button>
+                      <button (click)="nudge(i, 'start', -0.1, $event)" [title]="t('verse.startMinus')">−</button>
+                      <span class="num" (click)="edgeToPlayhead(i, 'start', $event)" [title]="t('verse.startHere')">{{ fmt(v.start) }}</span>
+                      <button (click)="nudge(i, 'start', 0.1, $event)" [title]="t('verse.startPlus')">+</button>
                     </div>
                     <div class="edge">
-                      <button (click)="nudge(i, 'end', -0.1, $event)" title="Fin −0,1 s">−</button>
-                      <span class="num" (click)="edgeToPlayhead(i, 'end', $event)" title="Mettre la fin à la tête de lecture">{{ fmt(v.end) }}</span>
-                      <button (click)="nudge(i, 'end', 0.1, $event)" title="Fin +0,1 s">+</button>
+                      <button (click)="nudge(i, 'end', -0.1, $event)" [title]="t('verse.endMinus')">−</button>
+                      <span class="num" (click)="edgeToPlayhead(i, 'end', $event)" [title]="t('verse.endHere')">{{ fmt(v.end) }}</span>
+                      <button (click)="nudge(i, 'end', 0.1, $event)" [title]="t('verse.endPlus')">+</button>
                     </div>
                     <span class="dur num muted">{{ (v.end - v.start).toFixed(1) }} s</span>
                   </div>
-                  <ion-button fill="clear" color="medium" class="icon-only verse-del" (click)="removeVerse(i, $event)" aria-label="Retirer ce segment">
+                  <ion-button fill="clear" color="medium" class="icon-only verse-del" (click)="removeVerse(i, $event)" [attr.aria-label]="t('verse.remove')">
                     <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
                   </ion-button>
                 </div>
@@ -240,50 +336,50 @@
             </div>
 
             <details class="redo">
-              <summary>La sourate détectée est fausse ? Réanalyser en l’imposant</summary>
+              <summary>{{ t('redo.summary') }}</summary>
               <div class="redo-row">
-                <ion-select label="Sourate" labelPlacement="stacked" interface="popover" [value]="redoSurah()" (ionChange)="redoSurah.set($event.detail.value); redoAyah.set(1)">
-                  <ion-select-option [value]="0">Détection automatique</ion-select-option>
+                <ion-select [label]="t('redo.surah')" labelPlacement="stacked" interface="popover" [value]="redoSurah()" (ionChange)="redoSurah.set($event.detail.value); redoAyah.set(1)">
+                  <ion-select-option [value]="0">{{ t('redo.auto') }}</ion-select-option>
                   @for (m of s.surahs(); track m.n) {
                     <ion-select-option [value]="m.n">{{ m.n }}. {{ m.en }} — {{ m.name }}</ion-select-option>
                   }
                 </ion-select>
                 @if (redoSurah()) {
-                  <ion-select label="À partir du verset" labelPlacement="stacked" interface="popover" [value]="redoAyah()" (ionChange)="redoAyah.set($event.detail.value)">
+                  <ion-select [label]="t('redo.from')" labelPlacement="stacked" interface="popover" [value]="redoAyah()" (ionChange)="redoAyah.set($event.detail.value)">
                     @for (a of ayahOptions(); track a) {
                       <ion-select-option [value]="a">{{ a }}</ion-select-option>
                     }
                   </ion-select>
                 }
-                <ion-button (click)="redo()"><ion-icon slot="start" name="refresh-outline"></ion-icon>Réanalyser</ion-button>
+                <ion-button (click)="redo()"><ion-icon slot="start" name="refresh-outline"></ion-icon>{{ t('redo.go') }}</ion-button>
               </div>
             </details>
           } @else if (j.status === 'idle' || j.status === 'error') {
             <section class="hint-card">
-              <h3>Comment ça marche</h3>
+              <h3>{{ t('how.title') }}</h3>
               <ol>
-                <li>Les pauses du récitateur sont repérées dans le fichier.</li>
-                <li>Chaque passage est transcrit par un modèle Whisper affiné sur le Coran (Tarteel).</li>
-                <li>Le texte entendu est aligné sur les 6236 versets : sourate et versets sont trouvés seuls, même si le fichier en contient plusieurs.</li>
-                <li>Vous écoutez, ajustez si besoin, puis exportez un fichier par verset (<code>001001.mp3</code>…).</li>
+                <li>{{ t('how.1') }}</li>
+                <li>{{ t('how.2') }}</li>
+                <li>{{ t('how.3') }}</li>
+                <li>{{ t('how.4') }}</li>
               </ol>
-              <p class="muted">Au premier usage, le modèle (~100 Mo) est téléchargé une seule fois.</p>
+              <p class="muted">{{ t('how.note') }}</p>
             </section>
           }
         } @else {
           <section class="empty" (click)="addFiles()">
             <div class="empty-mark" aria-hidden="true">۞</div>
-            <h2>Découpez une récitation, verset par verset</h2>
-            <p>Déposez un ou plusieurs fichiers audio de n’importe quelle sourate. L’IA reconnaît la récitation et place chaque coupure.</p>
+            <h2>{{ t('empty.title') }}</h2>
+            <p>{{ t('empty.text') }}</p>
             <ion-button size="large" (click)="$event.stopPropagation(); addFiles()">
-              <ion-icon slot="start" name="add-outline"></ion-icon>Choisir des fichiers
+              <ion-icon slot="start" name="add-outline"></ion-icon>{{ t('empty.pick') }}
             </ion-button>
           </section>
         }
       </main>
     </div>
 
-    <div class="drop-overlay"><ion-icon name="cloud-upload-outline"></ion-icon>Déposez vos fichiers audio</div>
+    <div class="drop-overlay"><ion-icon name="cloud-upload-outline"></ion-icon>{{ t('files.overlay') }}</div>
   </div>
 
   <audio #audio [src]="mediaUrl()" preload="auto" (play)="onPlay()" (pause)="onPause()" (ended)="onPause()"></audio>
@@ -291,30 +387,39 @@
   <!-- Réglages -->
   <ion-modal [isOpen]="settingsOpen()" (didDismiss)="settingsOpen.set(false)" class="settings-modal">
     <ng-template>
-      <div class="settings">
+      <div class="settings" [attr.dir]="i18n.dir()">
         <header>
-          <h2>Réglages</h2>
-          <ion-button fill="clear" class="icon-only" (click)="settingsOpen.set(false)" aria-label="Fermer">
+          <h2>{{ t('settings.title') }}</h2>
+          <ion-button fill="clear" class="icon-only" (click)="settingsOpen.set(false)" [attr.aria-label]="t('settings.close')">
             <ion-icon slot="icon-only" name="close-outline"></ion-icon>
           </ion-button>
         </header>
         <div class="settings-body">
-          <h3>Analyse</h3>
-          <ion-select label="Modèle Tarteel" labelPlacement="stacked" interface="popover" [value]="s.settings().analyze.model" (ionChange)="s.updateAnalyze({ model: $event.detail.value })">
-            <ion-select-option value="base">Base — le plus précis (~100 Mo)</ion-select-option>
-            <ion-select-option value="tiny">Tiny — entend aussi l’isti‘adha (~150 Mo)</ion-select-option>
+          <ion-select [label]="t('settings.language')" labelPlacement="stacked" interface="popover" [value]="i18n.lang()" (ionChange)="i18n.lang.set($event.detail.value)">
+            @for (l of langs; track l.code) {
+              <ion-select-option [value]="l.code">{{ l.label }}</ion-select-option>
+            }
           </ion-select>
-          <ion-select label="Sourate" labelPlacement="stacked" interface="popover" [value]="s.settings().analyze.surah" (ionChange)="s.updateAnalyze({ surah: $event.detail.value, startAyah: 1 })">
-            <ion-select-option [value]="0">Détection automatique (recommandé)</ion-select-option>
+
+          <h3>{{ t('settings.analysis') }}</h3>
+          <ion-select [label]="t('settings.model')" labelPlacement="stacked" interface="popover" [value]="s.settings().analyze.model" (ionChange)="s.updateAnalyze({ model: $event.detail.value })">
+            <ion-select-option value="base">{{ t('settings.modelBase') }}</ion-select-option>
+            <ion-select-option value="tiny">{{ t('settings.modelTiny') }}</ion-select-option>
+          </ion-select>
+          <ion-select [label]="t('settings.surah')" labelPlacement="stacked" interface="popover" [value]="s.settings().analyze.surah" (ionChange)="s.updateAnalyze({ surah: $event.detail.value, startAyah: 1 })">
+            <ion-select-option [value]="0">{{ t('settings.surahAuto') }}</ion-select-option>
             @for (m of s.surahs(); track m.n) {
               <ion-select-option [value]="m.n">{{ m.n }}. {{ m.en }} — {{ m.name }}</ion-select-option>
             }
           </ion-select>
           <ion-toggle [checked]="s.settings().analyze.ctc" (ionChange)="s.updateAnalyze({ ctc: $event.detail.checked })" justify="space-between" class="setting-toggle">
-            Alignement fin des versets enchaînés sans pause (modèle CTC, ~240 Mo)
+            {{ t('settings.ctc') }}
+          </ion-toggle>
+          <ion-toggle [checked]="s.settings().analyze.words" (ionChange)="s.updateAnalyze({ words: $event.detail.checked })" justify="space-between" class="setting-toggle">
+            {{ t('settings.words') }}
           </ion-toggle>
           <ion-input
-            label="Pause minimale entre deux passages (s)"
+            [label]="t('settings.minPause')"
             labelPlacement="stacked"
             type="number"
             step="0.05"
@@ -322,56 +427,67 @@
             max="1.5"
             [value]="s.settings().analyze.minPause"
             (ionChange)="s.updateAnalyze({ minPause: +($event.detail.value ?? 0.3) || 0.3 })"
-            helperText="Plus petite pour un récitateur rapide (0,2), plus grande s’il y a du bruit (0,5)."
+            [helperText]="t('settings.minPauseHelp')"
           ></ion-input>
 
-          <h3>Export</h3>
+          <h3>{{ t('settings.export') }}</h3>
           <div class="field-row">
+            <ion-input [label]="t('settings.outDir')" labelPlacement="stacked" [value]="s.settings().export.outDir" readonly [helperText]="t('settings.outDirHelp')"></ion-input>
+            <ion-button fill="outline" (click)="chooseOutDir()"><ion-icon slot="start" name="folder-open-outline"></ion-icon>{{ t('settings.changeDir') }}</ion-button>
+          </div>
+          <ion-toggle [checked]="s.settings().export.audio" (ionChange)="s.updateExport({ audio: $event.detail.checked })" justify="space-between" class="setting-toggle">
+            {{ t('settings.audio') }}
+          </ion-toggle>
+          @if (s.settings().export.audio) {
+            <ion-toggle [checked]="s.settings().export.verify" (ionChange)="s.updateExport({ verify: $event.detail.checked })" justify="space-between" class="setting-toggle">
+              {{ t('settings.verify') }}
+            </ion-toggle>
+            <div class="grid-2">
+              <ion-select [label]="t('settings.format')" labelPlacement="stacked" interface="popover" [value]="s.settings().export.format" (ionChange)="s.updateExport({ format: $event.detail.value })">
+                <ion-select-option value="mp3">MP3</ion-select-option>
+                <ion-select-option value="m4a">M4A (AAC)</ion-select-option>
+                <ion-select-option value="ogg">OGG (Opus)</ion-select-option>
+                <ion-select-option value="wav">{{ t('settings.wav') }}</ion-select-option>
+              </ion-select>
+              <ion-select [label]="t('settings.bitrate')" labelPlacement="stacked" interface="popover" [disabled]="s.settings().export.format === 'wav'" [value]="s.settings().export.bitrate" (ionChange)="s.updateExport({ bitrate: $event.detail.value })">
+                @for (b of [64, 96, 128, 192, 256]; track b) {
+                  <ion-select-option [value]="b">{{ b }} kb/s</ion-select-option>
+                }
+              </ion-select>
+            </div>
+            <ion-select [label]="t('settings.pattern')" labelPlacement="stacked" interface="popover" [value]="s.settings().export.pattern" (ionChange)="s.updateExport({ pattern: $event.detail.value })">
+              <ion-select-option value="{sss}{aaa}">001001 (EveryAyah)</ion-select-option>
+              <ion-select-option value="{sss}_{aaa}">001_001</ion-select-option>
+              <ion-select-option value="{s}-{a}">1-1</ion-select-option>
+              <ion-select-option value="{sss} {name} - {aaa}">001 Al-Faatiha - 001</ion-select-option>
+              <ion-select-option value="{file} - {sss}{aaa}">{{ t('settings.patternFile') }}</ion-select-option>
+            </ion-select>
             <ion-input
-              label="Dossier où enregistrer les versets découpés"
+              [label]="t('settings.fade')"
               labelPlacement="stacked"
-              [value]="s.settings().export.outDir"
-              readonly
-              helperText="Ce n’est pas ici qu’on choisit les MP3 : utilisez « Ajouter des fichiers »."
+              type="number"
+              min="0"
+              max="500"
+              [value]="s.settings().export.fadeMs"
+              (ionChange)="s.updateExport({ fadeMs: Math.max(0, +($event.detail.value ?? 0) || 0) })"
             ></ion-input>
-            <ion-button fill="outline" (click)="chooseOutDir()"><ion-icon slot="start" name="folder-open-outline"></ion-icon>Changer de dossier</ion-button>
-          </div>
-          <div class="grid-2">
-            <ion-select label="Format" labelPlacement="stacked" interface="popover" [value]="s.settings().export.format" (ionChange)="s.updateExport({ format: $event.detail.value })">
-              <ion-select-option value="mp3">MP3</ion-select-option>
-              <ion-select-option value="m4a">M4A (AAC)</ion-select-option>
-              <ion-select-option value="ogg">OGG (Opus)</ion-select-option>
-              <ion-select-option value="wav">WAV (sans perte)</ion-select-option>
-            </ion-select>
-            <ion-select label="Débit" labelPlacement="stacked" interface="popover" [disabled]="s.settings().export.format === 'wav'" [value]="s.settings().export.bitrate" (ionChange)="s.updateExport({ bitrate: $event.detail.value })">
-              @for (b of [64, 96, 128, 192, 256]; track b) {
-                <ion-select-option [value]="b">{{ b }} kb/s</ion-select-option>
+          }
+          <ion-select [label]="t('settings.basmala')" labelPlacement="stacked" interface="popover" [value]="s.settings().export.basmala" (ionChange)="s.updateExport({ basmala: $event.detail.value })">
+            <ion-select-option value="separate">{{ t('settings.basmalaSeparate') }}</ion-select-option>
+            <ion-select-option value="withFirst">{{ t('settings.basmalaWithFirst') }}</ion-select-option>
+            <ion-select-option value="drop">{{ t('settings.basmalaDrop') }}</ion-select-option>
+          </ion-select>
+          <div class="timings">
+            <span class="timings-label">{{ t('settings.timings') }}</span>
+            <div class="timings-row">
+              @for (f of timingFormats; track f.code) {
+                <ion-checkbox labelPlacement="end" [checked]="s.settings().export.timings.includes(f.code)" (ionChange)="toggleTiming(f.code, $event.detail.checked)">{{ f.label }}</ion-checkbox>
               }
-            </ion-select>
+            </div>
+            <span class="timings-help">{{ t('settings.timingsHelp') }}</span>
           </div>
-          <ion-select label="Nom des fichiers" labelPlacement="stacked" interface="popover" [value]="s.settings().export.pattern" (ionChange)="s.updateExport({ pattern: $event.detail.value })">
-            <ion-select-option value="{sss}{aaa}">001001 (EveryAyah)</ion-select-option>
-            <ion-select-option value="{sss}_{aaa}">001_001</ion-select-option>
-            <ion-select-option value="{s}-{a}">1-1</ion-select-option>
-            <ion-select-option value="{sss} {name} - {aaa}">001 Al-Faatiha - 001</ion-select-option>
-            <ion-select-option value="{file} - {sss}{aaa}">nom du fichier - 001001</ion-select-option>
-          </ion-select>
-          <ion-select label="Basmala" labelPlacement="stacked" interface="popover" [value]="s.settings().export.basmala" (ionChange)="s.updateExport({ basmala: $event.detail.value })">
-            <ion-select-option value="separate">Fichier à part (verset 000)</ion-select-option>
-            <ion-select-option value="withFirst">Collée au verset 1</ion-select-option>
-            <ion-select-option value="drop">Ne pas exporter</ion-select-option>
-          </ion-select>
-          <ion-input
-            label="Fondu d’entrée et de sortie (ms)"
-            labelPlacement="stacked"
-            type="number"
-            min="0"
-            max="500"
-            [value]="s.settings().export.fadeMs"
-            (ionChange)="s.updateExport({ fadeMs: Math.max(0, +($event.detail.value ?? 0) || 0) })"
-          ></ion-input>
           <ion-toggle [checked]="s.settings().export.subfolder" (ionChange)="s.updateExport({ subfolder: $event.detail.checked })" justify="space-between">
-            Un sous-dossier par fichier source
+            {{ t('settings.subfolder') }}
           </ion-toggle>
         </div>
       </div>

@@ -1,60 +1,82 @@
 /**
- * Worker d'analyse (worker_threads) : garde le modèle chargé entre les fichiers et ne bloque pas
- * le processus principal. Les fichiers sont analysés l'un après l'autre (file d'attente).
+ * Worker de calcul (worker_threads) : garde les modèles chargés entre les tâches et ne bloque pas
+ * le processus principal. Tâches traitées l'une après l'autre : analyse, minutage des mots,
+ * vérification des fichiers exportés.
  */
 import { parentPort, workerData } from 'node:worker_threads';
-import type { AnalyzeOptions } from '../shared/types';
+import type { AnalyzeOptions, ProgressExtra, VerifyRequest, WordsRequest } from '../shared/types';
 import { analyzeFile } from './pipeline/analyze';
+import { decodePcm } from './pipeline/audio';
+import { loadQuran } from './pipeline/quran';
+import { verifyFiles } from './pipeline/verify';
+import { computeWords } from './pipeline/words';
 
-export type WorkerIn = { type: 'analyze'; id: string; path: string; options: AnalyzeOptions } | { type: 'cancel'; id: string };
+export type WorkerJob =
+  | { kind: 'analyze'; id: string; path: string; options: AnalyzeOptions }
+  | { kind: 'words'; id: string; request: WordsRequest }
+  | { kind: 'verify'; id: string; request: VerifyRequest };
+
+/** `key` distingue plusieurs tâches d'un même fichier (analyse, mots, vérification) */
+export type WorkerIn = { type: 'job'; key: string; job: WorkerJob } | { type: 'cancel'; key: string };
 
 export type WorkerOut =
-  | { type: 'progress'; id: string; stage: string; progress: number; message?: string }
-  | { type: 'result'; id: string; result: unknown }
-  | { type: 'error'; id: string; message: string };
+  | ({ type: 'progress'; key: string; id: string; stage: string; progress: number; message?: string } & ProgressExtra)
+  | { type: 'result'; key: string; result: unknown }
+  | { type: 'error'; key: string; message: string };
 
 const { resourcesDir, cacheDir } = workerData as { resourcesDir: string; cacheDir: string };
-const queue: Extract<WorkerIn, { type: 'analyze' }>[] = [];
+const queue: { key: string; job: WorkerJob }[] = [];
 const controllers = new Map<string, AbortController>();
 let busy = false;
 
 const post = (msg: WorkerOut) => parentPort!.postMessage(msg);
 
+async function run(job: WorkerJob, signal: AbortSignal, progress: (stage: string, p: number, m?: string, extra?: ProgressExtra) => void): Promise<unknown> {
+  const q = loadQuran(resourcesDir);
+  switch (job.kind) {
+    case 'analyze':
+      return analyzeFile(job.path, job.options, { resourcesDir, cacheDir, signal, progress });
+    case 'words': {
+      progress('words', 0, 'Lecture du fichier');
+      const pcm = await decodePcm(job.request.path, signal);
+      return computeWords(pcm, job.request.verses, q, cacheDir, signal, (p, m, x) => progress('words', p, m, x));
+    }
+    case 'verify':
+      return verifyFiles(job.request, q, cacheDir, signal, (p, m, x) => progress('verify', p, m, x));
+  }
+}
+
 async function next() {
   if (busy) return;
-  const job = queue.shift();
-  if (!job) return;
+  const item = queue.shift();
+  if (!item) return;
   busy = true;
-  const controller = controllers.get(job.id)!;
+  const { key, job } = item;
+  const controller = controllers.get(key)!;
   try {
-    const result = await analyzeFile(job.path, job.options, {
-      resourcesDir,
-      cacheDir,
-      signal: controller.signal,
-      progress: (stage, progress, message) => post({ type: 'progress', id: job.id, stage, progress, message }),
-    });
-    post({ type: 'result', id: job.id, result });
+    const result = await run(job, controller.signal, (stage, progress, message, extra) => post({ type: 'progress', key, id: job.id, stage, progress, message, ...extra }));
+    post({ type: 'result', key, result });
   } catch (e) {
-    post({ type: 'error', id: job.id, message: e instanceof Error ? e.message : String(e) });
+    post({ type: 'error', key, message: e instanceof Error ? e.message : String(e) });
   } finally {
-    controllers.delete(job.id);
+    controllers.delete(key);
     busy = false;
     void next();
   }
 }
 
 parentPort!.on('message', (msg: WorkerIn) => {
-  if (msg.type === 'analyze') {
-    controllers.set(msg.id, new AbortController());
-    queue.push(msg);
-    post({ type: 'progress', id: msg.id, stage: 'queued', progress: 0, message: 'En attente' });
+  if (msg.type === 'job') {
+    controllers.set(msg.key, new AbortController());
+    queue.push({ key: msg.key, job: msg.job });
+    if (msg.job.kind === 'analyze') post({ type: 'progress', key: msg.key, id: msg.job.id, stage: 'queued', progress: 0, message: 'En attente' });
     void next();
   } else {
-    const i = queue.findIndex((j) => j.id === msg.id);
+    const i = queue.findIndex((j) => j.key === msg.key);
     if (i >= 0) {
       queue.splice(i, 1);
-      controllers.delete(msg.id);
-      post({ type: 'error', id: msg.id, message: 'Annulé' });
-    } else controllers.get(msg.id)?.abort();
+      controllers.delete(msg.key);
+      post({ type: 'error', key: msg.key, message: 'Annulé' });
+    } else controllers.get(msg.key)?.abort();
   }
 });

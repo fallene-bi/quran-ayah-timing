@@ -213,7 +213,7 @@ function speechTime(chunk: Chunk, fraction: number): number {
  * pause intérieure différente, dans l'ordre, en minimisant l'écart total (programmation
  * dynamique). Une frontière trop loin de toute pause est coupée au point le plus calme.
  */
-function snapInside(chunk: Chunk, estimates: number[], db: Float32Array): number[] {
+function snapInside(chunk: Chunk, estimates: number[], db: Float32Array): { cut: number; pause: number }[] {
   const pauses: number[] = [];
   const weight: number[] = [];
   for (let k = 0; k + 1 < chunk.regions.length; k++) {
@@ -251,18 +251,18 @@ function snapInside(chunk: Chunk, estimates: number[], db: Float32Array): number
       }
     }
   }
-  const out = new Array<number>(K);
+  const out = new Array<{ cut: number; pause: number }>(K);
   let k = K;
   let j = P;
   while (k > 0) {
     const f = from[k][j];
     if (f === 2) {
-      out[k - 1] = pauses[j - 1];
+      out[k - 1] = { cut: pauses[j - 1], pause: weight[j - 1] };
       k--;
       j--;
     } else if (f === 1) j--;
     else {
-      out[k - 1] = quietestPoint(db, estimates[k - 1] - 0.4, estimates[k - 1] + 0.4);
+      out[k - 1] = { cut: quietestPoint(db, estimates[k - 1] - 0.4, estimates[k - 1] + 0.4), pause: 0 };
       k--;
     }
   }
@@ -276,6 +276,8 @@ export interface InternalBoundary {
   verse: number;
   /** Premier mot du verset (index global du Coran) */
   word: number;
+  /** Durée (s) de la pause intérieure retenue pour la coupure, 0 si aucune */
+  pause: number;
 }
 
 export interface AlignResult {
@@ -288,6 +290,8 @@ export interface AlignResult {
 export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o: AlignOptions): AlignResult {
   const words = items.map((it) => stripExtras(splitWords(it.text)));
   const matches: (ChunkMatch | null)[] = items.map(() => null);
+  /** Morceau qui ne fait que répéter un passage déjà récité (fréquent en fin de sourate) */
+  const repeat: boolean[] = items.map(() => false);
   let pointer = -1;
   if (o.surah > 0) {
     const ayah = Math.max(1, o.startAyah);
@@ -317,6 +321,7 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
     }
     if (!good(mt, x.length)) continue;
     matches[i] = mt;
+    repeat[i] = mt!.qe <= pointer && i > 0 && matches.slice(0, i).some(Boolean);
     pointer = Math.max(pointer, mt!.qe);
   }
 
@@ -330,6 +335,14 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
     if (!mt) return;
     mt.matched.forEach((k) => recognized.add(k));
     const chunk = items[c].chunk;
+    if (repeat[c]) {
+      // Une répétition ne prolonge pas les versets : elle reste hors des fichiers exportés
+      for (let k = mt.qs; k < mt.qe; k++) {
+        const key = `${q.words[k].surah}:${q.words[k].ayah}`;
+        (heardIn.get(key) ?? heardIn.set(key, new Set()).get(key)!).add(c);
+      }
+      return;
+    }
     const lens: number[] = [];
     for (let k = mt.qs; k < mt.qe; k++) lens.push(q.words[k].w.length + 1);
     const total = lens.reduce((a, b) => a + b, 0);
@@ -361,12 +374,16 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
       starts[v] = chunk.start - Math.min((chunk.start - prev) * 0.5, 0.35);
     } else {
       (inside.get(wt.chunk) ?? inside.set(wt.chunk, []).get(wt.chunk)!).push({ v, t: wt.time });
-      internal.push({ chunk: wt.chunk, verse: v, word: first });
+      internal.push({ chunk: wt.chunk, verse: v, word: first, pause: 0 });
     }
   });
   inside.forEach((list, c) => {
     const cuts = snapInside(items[c].chunk, list.map((e) => e.t), db);
-    list.forEach((e, k) => (starts[e.v] = cuts[k]));
+    list.forEach((e, k) => {
+      starts[e.v] = cuts[k].cut;
+      const b = internal.find((x) => x.verse === e.v);
+      if (b) b.pause = cuts[k].pause;
+    });
   });
   const tailAfter = (c: number) => {
     const end = items[c].chunk.end;
@@ -385,7 +402,7 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
     if (v + 1 < keys.length) {
       const nextFirst = firstChunk.get(keys[v + 1])!;
       // Rien d'autre entre ce verset et le suivant : la coupure est commune
-      const between = matches.slice(last + 1, nextFirst).some((mt, k) => !mt && words[last + 1 + k].length);
+      const between = matches.slice(last + 1, nextFirst).some((mt, k) => (!mt || repeat[last + 1 + k]) && words[last + 1 + k].length);
       end = between ? tailAfter(last) : starts[v + 1];
     } else end = tailAfter(last);
     end = Math.max(end, start + 0.1);
@@ -419,7 +436,7 @@ export function alignAll(items: Transcribed[], q: QuranText, db: Float32Array, o
     };
   });
   verses.forEach((v) => (v.method = 'pause'));
-  for (const b of internal) verses[b.verse].method = 'estimate';
+  for (const b of internal) verses[b.verse].method = b.pause > 0 ? 'pause' : 'estimate';
   return { verses, chunks, matches, internal };
 }
 

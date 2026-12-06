@@ -55,7 +55,7 @@
 }
 
 .pill {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   padding: 0 7px;
   border-radius: 99px;
   font-size: 12px;
@@ -85,7 +85,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   background: var(--surface);
 }
 
@@ -115,7 +115,7 @@
   margin-bottom: 2px;
   border: 0;
   border-radius: 10px;
-  text-align: left;
+  text-align: start;
   color: inherit;
   background: transparent;
   cursor: pointer;
@@ -217,7 +217,7 @@
   font: inherit;
   font-size: 12.5px;
   line-height: 1.45;
-  text-align: left;
+  text-align: start;
   color: var(--ink-faint);
   background: transparent;
   cursor: pointer;
@@ -315,7 +315,7 @@
 
   ol {
     margin: 0 0 12px;
-    padding-left: 20px;
+    padding-inline-start: 20px;
     font-size: 14px;
     line-height: 1.6;
     color: var(--ink-soft);
@@ -345,7 +345,7 @@
 }
 
 .clock {
-  margin-left: 12px;
+  margin-inline-start: 12px;
   font-size: 14px;
   font-weight: 600;
 }
@@ -450,7 +450,7 @@
   background: var(--surface-sunken);
 
   .arabic {
-    margin-left: auto;
+    margin-inline-start: auto;
     font-size: 19px;
     font-weight: 400;
     color: var(--gold);
@@ -597,7 +597,7 @@
 
 .dur {
   min-width: 44px;
-  text-align: right;
+  text-align: end;
 }
 
 .redo {
@@ -780,18 +780,247 @@
 
 .check-btn {
   --color: var(--warn-ink);
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 
 .all-good {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: 12px;
+  margin-inline-start: 12px;
   font-size: 13px;
   color: var(--accent);
 }
 
 .settings-body .setting-toggle {
   margin: 0 0 14px;
+}
+
+// ——— Langue, sens de lecture ———
+
+.lang-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-sunken);
+
+  button {
+    min-width: 32px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-soft);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &.on {
+      background: var(--surface-raised);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+  }
+}
+
+// Temps et compteurs : toujours de gauche à droite, même dans l'interface en arabe
+.num,
+.clock,
+.verse-times,
+kbd {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+:host-context([dir='rtl']) {
+  .file.active,
+  .verse.active {
+    box-shadow: inset -3px 0 0 var(--accent);
+  }
+
+  .flip ion-icon {
+    transform: scaleX(-1);
+  }
+}
+
+// ——— Lecture mot à mot ———
+
+.karaoke {
+  margin: 12px 0 4px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+
+.karaoke-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  font-size: 12px;
+}
+
+.karaoke-ref {
+  font-weight: 700;
+  color: var(--ink-soft);
+  unicode-bidi: isolate;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.karaoke-text {
+  margin: 8px 0 0;
+  font-size: 27px;
+  line-height: 2;
+  text-align: start;
+  color: var(--ink-faint);
+
+  .w {
+    padding: 0 2px;
+    border-radius: 6px;
+    transition:
+      color 0.12s ease,
+      background-color 0.12s ease;
+  }
+
+  .w.timed {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-sunken);
+    }
+  }
+
+  .w.past {
+    color: var(--ink);
+  }
+
+  .w.on {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
+
+// Sans minutage des mots : texte lisible, sans effet de progression
+.karaoke:not([data-has-words='true']) .karaoke-text {
+  color: var(--ink);
+}
+
+// ——— Vérification ———
+
+.verify-card {
+  margin: 12px 0 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+
+  p {
+    margin: 8px 0 0;
+    font-size: 13px;
+  }
+
+  ion-progress-bar {
+    margin-top: 10px;
+  }
+
+  &[data-state='ok'] .verify-head ion-icon {
+    color: var(--accent);
+  }
+
+  &[data-state='warn'] .verify-head ion-icon {
+    color: var(--warn-ink);
+  }
+
+  &[data-state='error'] .verify-head ion-icon {
+    color: var(--danger);
+  }
+}
+
+.verify-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+
+  ion-icon {
+    font-size: 20px;
+    color: var(--accent);
+  }
+
+  .spacer {
+    flex: 1;
+  }
+}
+
+.verify-list {
+  max-height: 180px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  li[data-status='error'] .verify-ref {
+    color: var(--danger);
+  }
+
+  li[data-status='warn'] .verify-ref {
+    color: var(--warn-ink);
+  }
+}
+
+.verify-ref {
+  min-width: 64px;
+  font-weight: 700;
+}
+
+.verify-detail {
+  flex: 1;
+  color: var(--ink-soft);
+}
+
+// ——— Réglages : fichiers de minutage ———
+
+.timings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0 10px;
+}
+
+.timings-label {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.timings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.timings-help {
+  font-size: 12px;
+  color: var(--ink-faint);
 }

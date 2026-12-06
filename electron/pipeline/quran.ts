@@ -27,14 +27,16 @@ export interface QuranText {
   verseLength: Map<string, number>;
   meta: SurahMeta[];
   display(surah: number, ayah: number): string;
+  /** Mots voyellés du verset, dans le même ordre que les mots normalisés (signes de pause écartés) */
+  displayWords(surah: number, ayah: number): string[];
 }
 
-const TASHKEEL = /[ؐ-ًؚ-ٰٟۖ-ۭـ]/g;
+const TASHKEEL = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 
 /** Texte arabe ramené à ses lettres de base, pour comparer le texte entendu et le texte écrit */
 export function normalizeArabic(text: string): string {
   return text
-    .replace(/﻿/g, '')
+    .replace(/\uFEFF/g, '')
     .replace(TASHKEEL, '')
     .replace(/[أإآٱ]/g, 'ا')
     .replace(/ى/g, 'ي')
@@ -42,7 +44,7 @@ export function normalizeArabic(text: string): string {
     .replace(/ؤ/g, 'و')
     .replace(/ئ/g, 'ي')
     .replace(/ء/g, '')
-    .replace(/[^ء-ي\s]/g, ' ')
+    .replace(/[^\u0621-\u064A\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -76,6 +78,11 @@ export function loadQuran(resourcesDir: string): QuranText {
     verseLength,
     meta: raw.surahs.map((s) => ({ n: s.n, name: s.name, en: s.en, ayahs: s.ayahs.length })),
     display: (surah, ayah) => (ayah === 0 ? raw.basmala.t : raw.surahs[surah - 1]?.ayahs[ayah - 1]?.t ?? ''),
+    displayWords: (surah, ayah) =>
+      (ayah === 0 ? raw.basmala.t : raw.surahs[surah - 1]?.ayahs[ayah - 1]?.t ?? '')
+        .trim()
+        .split(/\s+/)
+        .filter((w) => /[\u0621-\u064A]/.test(w)),
   };
   return cached;
 }

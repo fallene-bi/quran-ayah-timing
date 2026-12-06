@@ -20,10 +20,12 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 3. **Morceaux** de ≤ 24 s coupés uniquement sur les pauses, transcrits par Tarteel.
 4. **Alignement** du texte entendu sur les 6236 versets (distance d'édition par mots, tolérante aux erreurs) : la sourate et le verset de départ sont trouvés automatiquement ; un fichier peut contenir plusieurs sourates, commencer en cours de sourate, contenir l'isti'adha ou des répétitions.
 5. **Coupures** : dans la pause entre deux versets (0,35 s avant la reprise de la voix, au plus la moitié du silence).
-6. **Alignement fin (CTC)** quand deux versets s'enchaînent sans pause nette : un second modèle (wav2vec2 affiné sur le Coran, `mostafanewir70/quran-recitation-ctc-onnx`, Apache 2.0, ~240 Mo) place chaque lettre dans le temps, à partir du texte connu du morceau ; la coupure est posée entre la dernière lettre du verset et la première du suivant. Si cet alignement est peu sûr, le verset est marqué « à vérifier » dans l'interface.
-7. **Export** par ffmpeg (MP3, M4A, OGG, WAV), nom `001001.mp3` (EveryAyah) ou autre modèle, basmala à part (`…000`), collée au verset 1 ou retirée.
+6. **Alignement fin (CTC)** quand deux versets s'enchaînent sans pause nette (aucune pause ≥ 0,45 s dans le morceau à cet endroit) : un second modèle (wav2vec2 affiné sur le Coran, `mostafanewir70/quran-recitation-ctc-onnx`, Apache 2.0, ~240 Mo) place chaque lettre dans le temps, à partir du texte connu du morceau ; la coupure est posée entre la dernière lettre du verset et la première du suivant. Si cet alignement est peu sûr, le verset est marqué « à vérifier » dans l'interface.
+7. **Minutage des mots** (en arrière-plan après l'analyse) : alignement CTC du texte exact de chaque verset sur son audio. Sert au karaoké et aux minutages par mot.
+8. **Export** par ffmpeg (MP3, M4A, OGG, WAV), 3 fichiers en parallèle, nom `001001.mp3` (EveryAyah) ou autre modèle, basmala à part (`…000`), collée au verset 1 ou retirée. Fichiers de minutage au choix : JSON (versets et mots), CSV, LRC enrichi (un horodatage par mot), étiquettes Audacity ; on peut n'exporter que les minutages.
+9. **Vérification** : chaque fichier exporté est réécouté par Tarteel et comparé au verset attendu (début ou fin coupés, mots du verset voisin). Rapport : entier, à écouter (un mot douteux au bord), à corriger.
 
-Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, ajustement ±0,1 s, raccourcis `Espace`, `↑`/`↓`, `[`/`]`.
+Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, lecture mot à mot (mot surligné, clic sur un mot pour l'écouter), ajustement ±0,1 s, annuler / rétablir (`Ctrl+Z` / `Ctrl+Y`), raccourcis `Espace`, `↑`/`↓`, `[`/`]`. Langues : français, arabe (de droite à gauche), anglais. Les fichiers, analyses et retouches sont enregistrés et retrouvés au lancement suivant (`%APPDATA%quran-verse-splittersession.json`).
 
 ## Précision mesurée
 
@@ -42,7 +44,7 @@ Versets enchaînés sans pause (test : pause minimale forcée à 3 s) — coupur
 | Al-Minshawi — Al-A'la | 50 % | 100 % | 0,09 s |
 | Ash-Shuraim — Al-Mulk | 61 % | 100 % | 0,05 s |
 
-Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (modèle 4 bits, ~0,85 × le temps réel) ne tourne que sur les morceaux contenant une frontière sans pause nette.
+Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (modèle 4 bits, ~0,85 × le temps réel) ne tourne que sur les morceaux contenant une frontière sans pause nette (Al-Mulk : 290 s → 244 s d'analyse, précision inchangée). Mesuré sur un Ryzen 5 3500U : le GPU intégré (DirectML) est 4 fois plus lent que le processeur pour Whisper et ne fait pas tourner le modèle CTC ; traiter par lots ou en parallèle n'apporte presque rien (×1,14). Le processeur est la limite.
 
 ## Structure
 
@@ -50,16 +52,19 @@ Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (mod
 |---|---|
 | `electron/main.ts` | Fenêtre, dialogues, IPC, protocole `media://` pour l'écoute |
 | `electron/preload.ts` | API `window.splitter` exposée à l'interface |
-| `electron/worker.ts` | Worker d'analyse (file d'attente, modèle gardé en mémoire) |
-| `electron/exporter.ts` | Export des versets, noms de fichiers, basmala |
+| `electron/worker.ts` | Worker de calcul : analyse, mots, vérification (file d'attente, modèles gardés en mémoire) |
+| `electron/exporter.ts` | Export des versets, noms de fichiers, basmala, fichiers de minutage |
 | `electron/pipeline/audio.ts` | ffmpeg, énergie, pauses, morceaux, découpe |
 | `electron/pipeline/asr.ts` | Modèles Tarteel (transformers.js + onnxruntime-node) |
 | `electron/pipeline/align.ts` | Alignement texte entendu ↔ Coran, placement des coupures |
 | `electron/pipeline/ctc.ts` | Alignement forcé CTC (Viterbi par lettre) pour les frontières sans pause |
+| `electron/pipeline/words.ts` | Minutage de chaque mot (CTC par verset) |
+| `electron/pipeline/verify.ts` | Vérification des fichiers exportés (retranscription + comparaison) |
 | `electron/pipeline/quran.ts` | Texte du Coran normalisé |
 | `electron/cli.ts`, `electron/eval.ts` | Outils : analyse en ligne de commande, mesure de précision |
 | `shared/types.ts` | Types communs Electron / Angular |
-| `src/app/services/splitter.service.ts` | État de l'interface (fichiers, réglages) |
+| `src/app/services/splitter.service.ts` | État de l'interface : fichiers, réglages, session enregistrée, historique annuler/rétablir |
+| `src/app/services/i18n.service.ts` | Textes de l'interface en français, arabe, anglais |
 | `src/app/home/` | Écran principal |
 | `src/app/components/waveform/` | Forme d'onde interactive |
 

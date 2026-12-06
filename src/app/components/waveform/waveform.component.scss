@@ -1,5 +1,7 @@
 :host {
   display: block;
+  // Le temps s'écoule de gauche à droite, même dans l'interface en arabe
+  direction: ltr;
   user-select: none;
 }
 
@@ -24,4 +26,8 @@ canvas {
   span:nth-child(2) {
     text-align: center;
   }
+}
+
+.wave-help {
+  unicode-bidi: plaintext;
 }
