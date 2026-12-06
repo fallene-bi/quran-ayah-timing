@@ -341,7 +341,12 @@ export class HomePage implements OnDestroy {
     await this.s.exportJob(j.id);
     const after = this.s.jobs().find((x) => x.id === j.id);
     if (after?.status === 'exported')
-      void this.notify(after.exportCount ? this.t('toast.exported', { n: after.exportCount, dir: after.exportDir ?? '' }) : this.t('toast.timings', { dir: after.exportDir ?? '' }));
+      void this.notify(after.exportCount ? this.t('toast.exported', { n: after.exportCount, dir: this.folderName(after.exportDir) }) : this.t('toast.timings', { dir: this.folderName(after.exportDir) }));
+  }
+
+  /** Dernier dossier du chemin : un message court, le bouton « Ouvrir le dossier » donne le reste */
+  private folderName(dir?: string) {
+    return dir?.split(/[\\/]/).filter(Boolean).pop() ?? '';
   }
 
   toggleTiming(code: TimingFormat, on: boolean) {
@@ -437,7 +442,7 @@ export class HomePage implements OnDestroy {
   selectVerse(i: number, scroll = true) {
     this.selectedVerse.set(i);
     if (scroll) {
-      setTimeout(() => this.listRef()?.nativeElement.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      setTimeout(() => this.listRef()?.nativeElement.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
     }
   }
 

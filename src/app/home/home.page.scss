@@ -523,7 +523,7 @@
 .badge {
   padding: 1px 6px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 
@@ -1023,4 +1023,11 @@ kbd {
 .timings-help {
   font-size: 12px;
   color: var(--ink-faint);
+}
+
+// Commandes masquées hors survol : visibles aussi au clavier
+.file:focus-within .file-remove,
+.file-remove:focus-visible,
+.verse:focus-within .verse-del {
+  opacity: 1;
 }

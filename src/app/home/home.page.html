@@ -76,7 +76,7 @@
                   <ion-progress-bar [value]="j.words.value"></ion-progress-bar>
                 }
               </div>
-              <span class="file-remove" role="button" tabindex="0" [attr.aria-label]="t('files.remove')" (click)="$event.stopPropagation(); s.remove(j.id)">
+              <span class="file-remove" role="button" tabindex="0" [attr.aria-label]="t('files.remove')" (click)="$event.stopPropagation(); s.remove(j.id)" (keydown.enter)="$event.stopPropagation(); s.remove(j.id)">
                 <ion-icon name="close-outline"></ion-icon>
               </span>
             </button>
