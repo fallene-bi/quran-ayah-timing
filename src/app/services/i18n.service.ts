@@ -4,7 +4,7 @@ export type Lang = 'fr' | 'ar' | 'en';
 
 const fr = {
   'app.title': 'Découpeur de versets',
-  'app.subtitle': 'Reconnaissance Tarteel · hors ligne après le premier usage',
+  'app.subtitle': 'Reconnaissance Tarteel · entièrement hors ligne',
   'top.add': 'Ajouter des fichiers',
   'top.analyzeAll': 'Analyser tout',
   'top.exportAll': 'Exporter tout',
@@ -101,7 +101,7 @@ const fr = {
   'how.2': 'Chaque passage est transcrit par un modèle Whisper affiné sur le Coran (Tarteel).',
   'how.3': 'Le texte entendu est aligné sur les 6236 versets : sourate et versets sont trouvés seuls, même si le fichier en contient plusieurs.',
   'how.4': 'Vous écoutez, ajustez si besoin, puis exportez un fichier par verset (001001.mp3…), vérifié automatiquement.',
-  'how.note': 'Au premier usage, les modèles sont téléchargés une seule fois.',
+  'how.note': 'Les modèles d’IA sont fournis avec l’application : tout fonctionne sans connexion.',
   'empty.title': 'Découpez une récitation, verset par verset',
   'empty.text': 'Déposez un ou plusieurs fichiers audio de n’importe quelle sourate. L’IA reconnaît la récitation et place chaque coupure.',
   'empty.pick': 'Choisir des fichiers',
@@ -226,7 +226,7 @@ export type Key = keyof typeof fr;
 
 const en: Record<Key, string> = {
   'app.title': 'Verse Splitter',
-  'app.subtitle': 'Tarteel recognition · offline after first use',
+  'app.subtitle': 'Tarteel recognition · fully offline',
   'top.add': 'Add files',
   'top.analyzeAll': 'Analyze all',
   'top.exportAll': 'Export all',
@@ -323,7 +323,7 @@ const en: Record<Key, string> = {
   'how.2': 'Each passage is transcribed by a Whisper model fine-tuned on the Quran (Tarteel).',
   'how.3': 'The heard text is matched against the 6236 verses: surah and verses are found automatically, even if the file holds several.',
   'how.4': 'You listen, adjust if needed, then export one file per verse (001001.mp3…), checked automatically.',
-  'how.note': 'On first use, the models are downloaded once.',
+  'how.note': 'The AI models ship with the app: everything works without a connection.',
   'empty.title': 'Split a recitation, verse by verse',
   'empty.text': 'Drop one or more audio files of any surah. The AI recognizes the recitation and places every cut.',
   'empty.pick': 'Choose files',
@@ -446,7 +446,7 @@ const en: Record<Key, string> = {
 
 const ar: Record<Key, string> = {
   'app.title': 'مقسِّم الآيات',
-  'app.subtitle': 'التعرّف بنموذج ترتيل · يعمل دون اتصال بعد الاستخدام الأول',
+  'app.subtitle': 'التعرّف بنموذج ترتيل · يعمل دون اتصال تمامًا',
   'top.add': 'إضافة ملفات',
   'top.analyzeAll': 'تحليل الكل',
   'top.exportAll': 'تصدير الكل',
@@ -542,7 +542,7 @@ const ar: Record<Key, string> = {
   'how.2': 'يُفرَّغ كل مقطع بنموذج Whisper مدرَّب على القرآن (ترتيل).',
   'how.3': 'يُطابَق النص المسموع مع الآيات الـ6236: تُعرف السورة والآيات تلقائيًا، حتى لو احتوى الملف على أكثر من سورة.',
   'how.4': 'تستمع وتعدّل عند الحاجة، ثم تصدّر ملفًا لكل آية (001001.mp3…) يُتحقَّق منه تلقائيًا.',
-  'how.note': 'عند الاستخدام الأول تُنزَّل النماذج مرة واحدة.',
+  'how.note': 'نماذج الذكاء الاصطناعي مضمَّنة في التطبيق: كل شيء يعمل دون اتصال.',
   'empty.title': 'قسّم التلاوة آيةً آية',
   'empty.text': 'أفلت ملفًا صوتيًا أو أكثر لأي سورة. يتعرّف الذكاء الاصطناعي على التلاوة ويحدّد كل موضع قطع.',
   'empty.pick': 'اختيار ملفات',

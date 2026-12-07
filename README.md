@@ -1,6 +1,6 @@
 # Découpeur de versets
 
-Application de bureau (Ionic Angular + Electron) qui découpe des récitations du Coran **verset par verset**, pour n'importe quelle sourate, avec plusieurs fichiers à la fois. La reconnaissance utilise les modèles Whisper affinés sur le Coran par **Tarteel** (`tarteel-ai/whisper-*-ar-quran`, licence Apache 2.0), exécutés sur le processeur, hors ligne après le premier téléchargement (~100 Mo).
+Application de bureau (Ionic Angular + Electron) qui découpe des récitations du Coran **verset par verset**, pour n'importe quelle sourate, avec plusieurs fichiers à la fois. La reconnaissance utilise les modèles Whisper affinés sur le Coran par **Tarteel** (`tarteel-ai/whisper-*-ar-quran`, licence Apache 2.0), exécutés sur le processeur, **entièrement hors ligne** : les modèles d'IA (~500 Mo : Whisper base et tiny, modèle d'alignement CTC) sont fournis avec l'application.
 
 ## Commandes
 
@@ -11,6 +11,7 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 | `npm run electron` | Compile puis lance l'application |
 | `npm run dist` | Installateur Windows dans `release/` |
 | `npm run analyze -- <fichier> [base\|tiny] [sourate] [verset]` | Analyse en ligne de commande (sans interface) |
+| `npm run fetch:models` | Place les modèles d'IA dans `models/` (copiés depuis le cache de l'application ou téléchargés) ; embarqués par `npm run dist`, chargés sans réseau. Sans ce dossier (développement), les modèles sont téléchargés au premier usage |
 | `npm run fetch:quran` | Retélécharge le texte du Coran (`electron/resources/quran.json`, déjà fourni) |
 | `npm run test:pipeline` | Tests de l'alignement (récitations synthétiques, instantanés) et de la précision sur de vraies récitations (sautés si `electron/tests/audio/` est vide) |
 | `node scripts/fetch-riwayat.mjs` | Retélécharge les textes Warsh et Qalûn (`electron/resources/quran-warsh.json`, `quran-qaloon.json`, déjà fournis) |
@@ -62,6 +63,7 @@ Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (mod
 | `electron/worker.ts` | Worker de calcul : analyse, mots, vérification (file d'attente, modèles gardés en mémoire) |
 | `electron/exporter.ts` | Export des versets, noms de fichiers, basmala, fichiers de minutage |
 | `electron/pipeline/audio.ts` | ffmpeg, énergie, pauses, morceaux, découpe |
+| `electron/pipeline/models.ts` | Modèles embarqués : chargement local sans réseau, sinon téléchargement |
 | `electron/pipeline/asr.ts` | Modèles Tarteel (transformers.js + onnxruntime-node) |
 | `electron/pipeline/align.ts` | Alignement texte entendu ↔ Coran, placement des coupures |
 | `electron/pipeline/ctc.ts` | Alignement forcé CTC (Viterbi par lettre) pour les frontières sans pause |
@@ -79,4 +81,4 @@ Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (mod
 | `src/app/home/` | Écran principal |
 | `src/app/components/waveform/` | Forme d'onde interactive |
 
-Modèles téléchargés dans `%APPDATA%\quran-verse-splitter\models`.
+Modèles embarqués dans `models/` (installateur : `resources\models`) ; à défaut, téléchargés dans `%APPDATA%\quran-verse-splitter\models`, où sont aussi gardés les caches de transcription et de CTC.

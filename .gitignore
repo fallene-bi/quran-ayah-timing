@@ -82,3 +82,6 @@ __pycache__/
 
 # Enregistrements de test (non distribués)
 electron/tests/audio/
+
+# Modèles d'IA embarqués (npm run fetch:models), ~500 Mo
+models/

@@ -8,6 +8,7 @@ import type { AnalysisResult, AnalyzeOptions, AsrModel, ExportRequest, FixReques
 import { renderVideo } from './video';
 import { exportVerses } from './exporter';
 import { isDownloaded } from './pipeline/asr';
+import { setModelsDir } from './pipeline/models';
 import { loadQuran } from './pipeline/quran';
 import type { WorkerIn, WorkerJob, WorkerOut } from './worker';
 
@@ -15,6 +16,9 @@ const isDev = !app.isPackaged && process.env['ELECTRON_DEV'] === '1';
 const root = path.join(__dirname, '..', '..');
 const resourcesDir = app.isPackaged ? path.join(process.resourcesPath, 'resources') : path.join(root, 'electron', 'resources');
 const cacheDir = path.join(app.getPath('userData'), 'models');
+/** Modèles d'IA fournis avec l'application (installateur : ressources ; développement : models/ du projet) */
+const modelsDir = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(root, 'models');
+setModelsDir(modelsDir);
 // Tests : profil séparé (réglages, session) sans toucher à celui de l'utilisateur ; les modèles restent partagés
 if (!app.isPackaged && process.env['QVS_PROFILE']) app.setPath('userData', process.env['QVS_PROFILE']);
 
@@ -34,7 +38,7 @@ function sendProgress(p: JobProgress) {
 
 function getWorker(): Worker {
   if (worker) return worker;
-  worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { resourcesDir, cacheDir } });
+  worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { resourcesDir, cacheDir, modelsDir } });
   worker.on('message', (msg: WorkerOut) => {
     if (msg.type === 'progress') {
       const { type: _t, key: _k, ...p } = msg;

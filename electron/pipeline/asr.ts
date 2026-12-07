@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AsrModel } from '../../shared/types';
+import { isBundled, useModel } from './models';
 
 export const MODELS: Record<AsrModel, { id: string; dtype: string; multilingual: boolean }> = {
   // Plus précis ; seule version ONNX publiée : quantifiée 8 bits (~100 Mo)
@@ -20,7 +21,7 @@ type Transcriber = (audio: Float32Array, options?: Record<string, unknown>) => P
 const loaded = new Map<string, Promise<Transcriber>>();
 
 export function isDownloaded(model: AsrModel, cacheDir: string): boolean {
-  return fs.existsSync(path.join(cacheDir, ...MODELS[model].id.split('/'), 'onnx'));
+  return isBundled(MODELS[model].id) || fs.existsSync(path.join(cacheDir, ...MODELS[model].id.split('/'), 'onnx'));
 }
 
 export function loadAsr(model: AsrModel, cacheDir: string, progress?: (fraction: number) => void): Promise<Transcriber> {
@@ -29,8 +30,7 @@ export function loadAsr(model: AsrModel, cacheDir: string, progress?: (fraction:
     loading = (async () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const T = require('@huggingface/transformers') as typeof import('@huggingface/transformers', { with: { 'resolution-mode': 'require' } });
-      T.env.cacheDir = cacheDir;
-      T.env.allowLocalModels = false;
+      useModel(T, MODELS[model].id, cacheDir);
       const files = new Map<string, { loaded: number; total: number }>();
       const asr = await T.pipeline('automatic-speech-recognition', MODELS[model].id, {
         dtype: MODELS[model].dtype as never,

@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { QuranText } from './quran';
+import { useModel } from './models';
 
 export const CTC_MODEL = 'mostafanewir70/quran-recitation-ctc-onnx';
 export const CTC_FRAME = 0.02;
@@ -28,8 +29,7 @@ export function loadCtc(cacheDir: string, progress?: (fraction: number) => void)
   loading = (async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const T = require('@huggingface/transformers') as typeof import('@huggingface/transformers', { with: { 'resolution-mode': 'require' } });
-    T.env.cacheDir = cacheDir;
-    T.env.allowLocalModels = false;
+    useModel(T, CTC_MODEL, cacheDir);
     const files = new Map<string, { loaded: number; total: number }>();
     const progress_callback = (p: { status?: string; file?: string; loaded?: number; total?: number }) => {
       if (p.status === 'progress' && p.file && p.total) {

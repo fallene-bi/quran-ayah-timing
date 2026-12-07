@@ -11,6 +11,7 @@ import { loadQuran } from './pipeline/quran';
 import { fixVerses } from './pipeline/fix';
 import { verifyFiles } from './pipeline/verify';
 import { computeWords } from './pipeline/words';
+import { setModelsDir } from './pipeline/models';
 
 export type WorkerJob =
   | { kind: 'analyze'; id: string; path: string; options: AnalyzeOptions }
@@ -26,7 +27,8 @@ export type WorkerOut =
   | { type: 'result'; key: string; result: unknown }
   | { type: 'error'; key: string; message: string };
 
-const { resourcesDir, cacheDir } = workerData as { resourcesDir: string; cacheDir: string };
+const { resourcesDir, cacheDir, modelsDir } = workerData as { resourcesDir: string; cacheDir: string; modelsDir: string };
+setModelsDir(modelsDir);
 const queue: { key: string; job: WorkerJob }[] = [];
 const controllers = new Map<string, AbortController>();
 let busy = false;

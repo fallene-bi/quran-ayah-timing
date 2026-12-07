@@ -19,8 +19,9 @@
     "build:electron": "tsc -p electron/tsconfig.json",
     "electron:dev": "npm run build:electron && concurrently -k -n ng,electron \"ng serve --port 4200\" \"wait-on -d 1500 http-get://localhost:4200 && cross-env ELECTRON_DEV=1 electron .\"",
     "electron": "ng build && npm run build:electron && electron .",
-    "dist": "ng build && npm run build:electron && electron-builder --win",
+    "dist": "node scripts/fetch-models.mjs && ng build && npm run build:electron && electron-builder --win",
     "fetch:quran": "node scripts/fetch-quran.mjs",
+    "fetch:models": "node scripts/fetch-models.mjs",
     "analyze": "npm run build:electron && node dist-electron/electron/cli.js",
     "test:pipeline": "npm run build:electron && node --test --test-concurrency=1 \"dist-electron/electron/tests/*.test.js\""
   },
@@ -82,6 +83,10 @@
       {
         "from": "electron/resources",
         "to": "resources"
+      },
+      {
+        "from": "models",
+        "to": "models"
       }
     ],
     "asarUnpack": [
