@@ -474,11 +474,15 @@ export class HomePage implements OnDestroy {
   }
 
   @HostListener('drop', ['$event'])
-  onDrop(e: DragEvent) {
+  async onDrop(e: DragEvent) {
     e.preventDefault();
     this.dragging.set(false);
     const files = Array.from(e.dataTransfer?.files ?? []);
-    const paths = files.map((f) => this.s.api?.pathForFile(f) ?? '').filter(Boolean);
+    const api = this.s.api;
+    // Navigateur : les fichiers sont d'abord copiés sur le serveur local (pas de chemin local accessible)
+    const paths = api?.uploadFiles
+      ? await api.uploadFiles(files)
+      : files.map((f) => api?.pathForFile(f) ?? '').filter(Boolean);
     const n = this.s.addPaths(paths);
     void this.notify(n ? this.t('files.added', { n }) : this.t('files.noneAdded'));
   }

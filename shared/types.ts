@@ -69,7 +69,17 @@ export interface VerifyItem {
   heard: string;
 }
 
-export type VerifyIssueKind = 'whole' | 'unclear' | 'startCut' | 'startPrev' | 'endCut' | 'endNext' | 'silent' | 'mismatch' | 'unknown' | 'unreadable';
+export type VerifyIssueKind =
+  | 'whole'
+  | 'unclear'
+  | 'startCut'
+  | 'startPrev'
+  | 'endCut'
+  | 'endNext'
+  | 'silent'
+  | 'mismatch'
+  | 'unknown'
+  | 'unreadable';
 export interface VerifyIssue {
   k: VerifyIssueKind;
   n?: number;
@@ -230,6 +240,10 @@ export interface ModelStatus {
 
 /** API exposée à l'interface par le preload (window.splitter) */
 export interface SplitterApi {
+  /** Version navigateur (serveur local) : fichiers copiés sur le serveur plutôt que lus sur place */
+  web?: boolean;
+  /** Version navigateur : copie des fichiers déposés, renvoie leur chemin sur le serveur */
+  uploadFiles?(files: File[]): Promise<string[]>;
   pickFiles(): Promise<string[]>;
   pickFolder(): Promise<string | null>;
   /** Choisir un dossier de récitations : fichiers audio qu'il contient (sous-dossiers compris) */

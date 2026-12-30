@@ -2,6 +2,7 @@
   "name": "quran-verse-splitter",
   "version": "0.0.1",
   "author": "Abdoulaye Fall",
+  "license": "MIT",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -19,6 +20,8 @@
     "build:electron": "tsc -p electron/tsconfig.json",
     "electron:dev": "npm run build:electron && concurrently -k -n ng,electron \"ng serve --port 4200\" \"wait-on -d 1500 http-get://localhost:4200 && cross-env ELECTRON_DEV=1 electron .\"",
     "electron": "ng build && npm run build:electron && electron .",
+    "web": "ng build && npm run build:electron && node dist-electron/electron/server.js",
+    "web:serve": "node dist-electron/electron/server.js",
     "dist": "node scripts/fetch-models.mjs && ng build && npm run build:electron && electron-builder --win",
     "fetch:quran": "node scripts/fetch-quran.mjs",
     "fetch:models": "node scripts/fetch-models.mjs",
@@ -65,7 +68,7 @@
     "wait-on": "^9.5.1"
   },
   "prettier": "@ionic/prettier-config",
-  "description": "Découpe des récitations du Coran verset par verset (Ionic Angular + Electron, IA Tarteel)",
+  "description": "Découpe des récitations du Coran verset par verset, hors ligne : application de bureau (Electron) ou navigateur (serveur local)",
   "main": "dist-electron/electron/main.js",
   "build": {
     "appId": "com.quranversesplitter.app",

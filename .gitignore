@@ -86,3 +86,6 @@ electron/tests/audio/
 # Modèles d'IA embarqués (npm run fetch:models), ~500 Mo ; sauf le petit modèle de Noor (36 Mo, licence MIT), versionné
 /models/*
 !/models/noor-ctc/
+
+# Outils locaux de Claude Code (kits tiers, non distribués)
+/.claude/
