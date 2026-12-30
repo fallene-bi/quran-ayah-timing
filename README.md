@@ -1,19 +1,19 @@
-# Horodatage des versets — `quran-ayah-timing`
+# Quran Ayah Timing — `quran-ayah-timing`
 
-**Vous donnez un fichier audio de récitation du Coran, l'application génère automatiquement l'horodatage de chaque verset et de chaque mot** : début et fin, en secondes, pour n'importe quel récitateur et n'importe quelle sourate. Elle peut aussi découper l'audio en un fichier par verset ou par mot.
+**English** | [Français](README.fr.md)
 
-**Tout tourne sur votre ordinateur, sans connexion** : aucun fichier audio n'est envoyé où que ce soit.
+**Give it an audio file of a Quran recitation, and the app automatically generates the timestamps of every verse (ayah) and every word**: start and end, in seconds, for any reciter and any surah. It can also cut the audio into one file per verse or per word.
 
-> *Quran Ayah Timing: give it any Quran recitation audio file and it automatically generates the timestamps of every verse (ayah) and every word, for any reciter and any surah — fully offline. Optional export of one audio file per verse or per word. Desktop app (Windows installer) or local web app in your browser. Interface in French, English and Arabic.*
+**Everything runs on your computer, offline**: no audio file is ever sent anywhere.
 
-## Ce que fait l'application
+## What the app does
 
-1. **Importer** : choisir **plusieurs fichiers audio à la fois** (MP3, WAV, M4A, OGG, FLAC…), ou **un dossier** dont toutes les récitations sont ajoutées (sous-dossiers compris). Les fichiers peuvent aussi être glissés dans la fenêtre.
-2. **Analyse automatique** : l'IA écoute la récitation, reconnaît la sourate et les versets récités, puis place le début et la fin de chaque verset, et de chaque mot. Aucune information à saisir : ni sourate, ni récitateur, ni verset de départ.
-3. **Contrôle** (facultatif) : écouter chaque verset, suivre le karaoké mot à mot, déplacer une frontière à la souris.
-4. **Export de l'horodatage** et, si vous le souhaitez, des fichiers audio découpés.
+1. **Import**: pick **several audio files at once** (MP3, WAV, M4A, OGG, FLAC…), or **a folder** whose recitations are all added (subfolders included). Files can also be dragged into the window.
+2. **Automatic analysis**: the AI listens to the recitation, recognizes the surah and the verses recited, then places the start and end of every verse, and of every word. Nothing to type in: no surah, no reciter, no starting verse.
+3. **Review** (optional): listen to each verse, follow the word-by-word karaoke, drag a boundary with the mouse.
+4. **Export the timestamps** and, if you want, the cut audio files.
 
-Extrait d'un horodatage généré pour Al-Ikhlas (`112.versets.json`, temps en secondes dans le fichier d'origine ; ici la basmala est collée au verset 1) :
+Excerpt of the timestamps generated for Al-Ikhlas (`112.versets.json`, times in seconds in the original file; here the basmala is attached to verse 1):
 
 ```json
 {
@@ -26,178 +26,202 @@ Extrait d'un horodatage généré pour Al-Ikhlas (`112.versets.json`, temps en s
 }
 ```
 
-## Fonctionnalités
+## Features
 
-- **N'importe quelle récitation** : la sourate et les versets sont reconnus seuls, même si le fichier commence en cours de sourate, enchaîne plusieurs sourates (même éloignées), contient l'isti'adha, la basmala ou des répétitions.
-- **Horodatage par verset et par mot**, exporté en **JSON** (versets et mots), **CSV**, **LRC** (karaoké, un horodatage par mot) ou **étiquettes Audacity**.
-- **Découpe audio** en option : un fichier par verset (`001001.mp3`, format EveryAyah) ou par mot (`085001_001.mp3`), en MP3, M4A, OGG ou WAV, volume égal (−16 LUFS), silences resserrés, basmala à part, collée au verset 1 ou retirée.
-- Lectures **Hafs** (analyse rapide), **Warsh** et **Qalûn**.
-- **Vérification** de chaque verset exporté (réécouté par l'IA) et **correction automatique** des frontières douteuses.
-- **Plusieurs fichiers ou un dossier entier** en une fois : choisir plusieurs fichiers, ou un dossier (sous-dossiers compris), puis « Tout traiter » horodate chaque fichier l'un après l'autre.
-- Édition : forme d'onde, écoute verset par verset, karaoké mot à mot, ajustement des frontières (±0,1 s, glisser à la souris), versets manquants à placer, annuler / rétablir, raccourcis clavier.
-- Interface en français, anglais et arabe (de droite à gauche).
+- **Any recitation**: the surah and verses are recognized automatically, even when the file starts mid-surah, chains several surahs (even far apart), or contains the isti'adha, the basmala or repetitions.
+- **Verse and word timestamps**, exported as **JSON** (verses and words), **CSV**, **LRC** (karaoke, one timestamp per word) or **Audacity labels**.
+- **Optional audio cutting**: one file per verse (`001001.mp3`, EveryAyah naming) or per word (`085001_001.mp3`), as MP3, M4A, OGG or WAV, even loudness (−16 LUFS), trimmed silences, basmala as its own file, attached to verse 1 or removed.
+- **Hafs** (fast analysis), **Warsh** and **Qalun** readings.
+- **Verification** of every exported verse (listened to again by the AI) and **automatic correction** of doubtful boundaries.
+- **Several files or a whole folder** at once: pick several files, or a folder (subfolders included), then "Process all" timestamps each file, one after the other.
+- Editing: waveform, verse-by-verse playback, word-by-word karaoke, boundary adjustment (±0.1 s, drag with the mouse), missing verses to place, undo / redo, keyboard shortcuts.
+- Interface in English, French and Arabic (right to left).
 
-## Utilisation
+## Accuracy and estimated time
 
-### Application de bureau
+**Accuracy** (start of each verse compared with published reference timings: mp3quran.net for Al-Mulk and Al-A'la, Ali Jaber timings for Al-Kahf):
 
-- **Windows** : installateur `Horodatage des versets Setup x.y.z.exe` (onglet *Releases* du dépôt, ou à construire avec `npm run dist`). Les modèles d'IA sont inclus (~700 Mo) : aucun téléchargement après l'installation.
-- **Depuis les sources** : `npm install` puis `npm run electron`. Développé et testé sous Windows ; macOS et Linux devraient fonctionner (Electron, Node et ffmpeg y existent) mais n'ont pas été essayés.
+| Recitation | Verses found | Median gap | Gaps > 0.5 s |
+|---|---|---|---|
+| Ash-Shuraim — Al-Mulk | 30/30 | 0.10 s | 0 |
+| Al-Minshawi — Al-A'la | 19/19 | 0.08 s | 0 |
+| Ali Jaber — Al-Kahf (24 min 55) | — | 0.12 s | 1 (1.1 s) |
 
-### Dans le navigateur
+In practice, the boundary usually lands within a tenth of a second, in the pause between two verses. Doubtful verses are flagged "to check" in the interface. The accuracy of **word** timestamps has not been measured against a reference: check it by ear (karaoke).
+
+**Estimated time** (laptop, Ryzen 5 3500U, computed on the CPU, first analysis of a file):
+
+| Recitation (length) | Verse timestamps | Word timestamps |
+|---|---|---|
+| Al-Ikhlas (16 s) | 2 s | 10 s |
+| Al-A'la (1 min 56) | 7 s | 1 min 08 |
+| Al-Mulk (4 min 33) | 21 s | 3 min 00 |
+| Al-Kahf (24 min 55) | 2 min 30 | ≈ 16 min (estimated) |
+
+- **Verses**: about **1 minute of computing per 15 minutes of recitation** (Hafs, fast analysis). Warsh and Qalun use the classic analysis, about 4 times slower.
+- **Words**: about **two thirds of the audio length**. This runs in the background after the verse timestamps: you can already listen to, correct and export the verses meanwhile.
+- Analyzing the same file again (another reading, another forced surah) takes only a few seconds: computations are cached.
+- A recent desktop CPU is noticeably faster; time stays proportional to the audio length.
+
+## Usage
+
+### Desktop app
+
+- **Windows**: installer `Horodatage des versets Setup x.y.z.exe` (*Releases* tab of the repository, or build it with `npm run dist`). The AI models are included (~700 MB): nothing to download after installing.
+- **From source**: `npm install` then `npm run electron`. Developed and tested on Windows; macOS and Linux should work (Electron, Node and ffmpeg exist there) but have not been tried.
+
+### In the browser
 
 ```bash
 npm install
 npm run web
 ```
 
-`npm run web` compile l'interface et lance un **serveur local** (`http://127.0.0.1:5178`), puis ouvre le navigateur. Le moteur (modèles d'IA, ffmpeg, export) tourne sur votre ordinateur, exactement comme dans l'application de bureau ; seule l'interface est dans le navigateur.
+`npm run web` builds the interface and starts a **local server** (`http://127.0.0.1:5178`), then opens the browser. The engine (AI models, ffmpeg, export) runs on your computer, exactly as in the desktop app; only the interface is in the browser.
 
-- Les fichiers choisis ou déposés sont copiés dans le dossier de travail de l'application (`…/quran-ayah-timing/uploads`), l'horodatage et les versets découpés sont écrits dans le dossier d'export choisi (par défaut `~/Music/Versets`).
-- Le serveur n'écoute que sur `127.0.0.1` (inaccessible depuis le réseau) ; chaque appel porte un jeton tiré au lancement, connu de la seule page servie.
-- Variables : `PORT` (défaut `5178`), `QVS_NO_OPEN=1` (ne pas ouvrir le navigateur). `npm run web:serve` relance le serveur sans recompiler.
-- Ce n'est pas un site hébergé : chacun lance le serveur sur sa propre machine.
+- Picked or dropped files are copied into the app's working folder (`…/quran-ayah-timing/uploads`); timestamps and cut verses are written to the chosen export folder (default `~/Music/Versets`).
+- The server only listens on `127.0.0.1` (unreachable from the network); every call carries a token drawn at startup, known only to the served page.
+- Variables: `PORT` (default `5178`), `QVS_NO_OPEN=1` (don't open the browser). `npm run web:serve` restarts the server without rebuilding.
+- This is not a hosted website: everyone runs the server on their own machine.
 
-### Prérequis (depuis les sources)
+### Requirements (from source)
 
-- [Node.js](https://nodejs.org/) 22 ou plus récent.
-- ~1 Go d'espace disque pour les modèles. `npm run fetch:models` les place dans `models/` ; sans cela, ils sont téléchargés depuis Hugging Face au premier usage, puis gardés en cache.
-- ffmpeg est fourni par la dépendance `ffmpeg-static` : rien à installer.
+- [Node.js](https://nodejs.org/) 22 or newer.
+- ~1 GB of disk space for the models. `npm run fetch:models` puts them in `models/`; otherwise they are downloaded from Hugging Face on first use, then cached.
+- ffmpeg comes with the `ffmpeg-static` dependency: nothing to install.
 
-## Commandes
+## Commands
 
-| Commande | Rôle |
+| Command | Purpose |
 |---|---|
-| `npm install` | Dépendances (Electron, ffmpeg, transformers.js, onnxruntime) |
-| `npm run electron` | Compile puis lance l'application de bureau |
-| `npm run electron:dev` | Développement : `ng serve` + Electron avec rechargement |
-| `npm run web` | Compile puis lance la version navigateur (serveur local) |
-| `npm run dist` | Installateur Windows dans `release/` (modèles inclus) |
-| `npm run analyze -- <fichier> [base\|tiny] [sourate] [verset]` | Analyse en ligne de commande, sans interface |
-| `npm run fetch:models` | Place les modèles d'IA dans `models/` (copiés depuis le cache de l'application ou téléchargés) |
-| `npm run fetch:quran` | Retélécharge le texte du Coran (`electron/resources/quran.json`, déjà fourni) |
-| `node scripts/fetch-riwayat.mjs` | Retélécharge les textes Warsh et Qalûn (déjà fournis) |
-| `npm run test:pipeline` | Tests de l'alignement et de la précision sur de vraies récitations (sautés si `electron/tests/audio/` est vide) |
+| `npm install` | Dependencies (Electron, ffmpeg, transformers.js, onnxruntime) |
+| `npm run electron` | Build then launch the desktop app |
+| `npm run electron:dev` | Development: `ng serve` + Electron with reload |
+| `npm run web` | Build then launch the browser version (local server) |
+| `npm run dist` | Windows installer in `release/` (models included) |
+| `npm run analyze -- <file> [base\|tiny] [surah] [ayah]` | Command-line analysis, no interface |
+| `npm run fetch:models` | Put the AI models in `models/` (copied from the app cache or downloaded) |
+| `npm run fetch:quran` | Download the Quran text again (`electron/resources/quran.json`, already included) |
+| `node scripts/fetch-riwayat.mjs` | Download the Warsh and Qalun texts again (already included) |
+| `npm run test:pipeline` | Alignment and accuracy tests on real recitations (skipped if `electron/tests/audio/` is empty) |
 
-## Modèles d'IA et données
+## AI models and data
 
-Le code de ce dépôt est sous **licence MIT**. Les modèles et les textes utilisés gardent **leurs propres licences**, résumées ici (vérifiées sur Hugging Face en décembre 2026 ; reportez-vous aux pages d'origine).
+The code in this repository is under the **MIT license**. The models and texts it uses keep **their own licenses**, summarized here (checked on Hugging Face in December 2026; refer to the original pages).
 
-| Rôle | Modèle (Hugging Face) | Origine | Licence |
+| Role | Model (Hugging Face) | Origin | License |
 |---|---|---|---|
-| Analyse rapide (Hafs) : probabilité de chaque lettre | [`Abdou/quran-asr-small`](https://huggingface.co/Abdou/quran-asr-small) — CTC, int8, 36 Mo, fourni dans `models/noor-ctc/` | entraîné sur EveryAyah, [`tarteel-ai/tlog`](https://huggingface.co/datasets/tarteel-ai/tlog) (CC BY 4.0) et `IqraEval/Iqra_train` (CC BY-NC 4.0) | **MIT** (code et poids) ; les données d'entraînement ont leurs propres conditions |
-| Analyse classique, vérification (modèle « base ») | [`Mustanad/whisper-base-ar-quran-onnx`](https://huggingface.co/Mustanad/whisper-base-ar-quran-onnx) | conversion ONNX de [`tarteel-ai/whisper-base-ar-quran`](https://huggingface.co/tarteel-ai/whisper-base-ar-quran), lui-même affiné depuis `openai/whisper-base` | **Apache 2.0** |
-| Analyse classique (modèle « tiny », plus léger) | [`omartariq612/tarteel-ai-whisper-tiny-ar-quran-onnx`](https://huggingface.co/omartariq612/tarteel-ai-whisper-tiny-ar-quran-onnx) | conversion ONNX de [`tarteel-ai/whisper-tiny-ar-quran`](https://huggingface.co/tarteel-ai/whisper-tiny-ar-quran) (Apache 2.0) | **aucune licence déclarée** pour la conversion ; modèle d'origine sous Apache 2.0 |
-| Alignement fin (CTC) : débuts douteux, minutage des mots, correction | [`mostafanewir70/quran-recitation-ctc-onnx`](https://huggingface.co/mostafanewir70/quran-recitation-ctc-onnx) (4 bits, ~240 Mo) | dérivé de [`rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final`](https://huggingface.co/rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final) | déclaré Apache 2.0, mais **le modèle de base est sous CC BY-NC 4.0 (usage non commercial)** |
+| Fast analysis (Hafs): probability of each letter | [`Abdou/quran-asr-small`](https://huggingface.co/Abdou/quran-asr-small) — CTC, int8, 36 MB, included in `models/noor-ctc/` | trained on EveryAyah, [`tarteel-ai/tlog`](https://huggingface.co/datasets/tarteel-ai/tlog) (CC BY 4.0) and `IqraEval/Iqra_train` (CC BY-NC 4.0) | **MIT** (code and weights); the training data has its own terms |
+| Classic analysis, verification ("base" model) | [`Mustanad/whisper-base-ar-quran-onnx`](https://huggingface.co/Mustanad/whisper-base-ar-quran-onnx) | ONNX conversion of [`tarteel-ai/whisper-base-ar-quran`](https://huggingface.co/tarteel-ai/whisper-base-ar-quran), itself fine-tuned from `openai/whisper-base` | **Apache 2.0** |
+| Classic analysis ("tiny" model, lighter) | [`omartariq612/tarteel-ai-whisper-tiny-ar-quran-onnx`](https://huggingface.co/omartariq612/tarteel-ai-whisper-tiny-ar-quran-onnx) | ONNX conversion of [`tarteel-ai/whisper-tiny-ar-quran`](https://huggingface.co/tarteel-ai/whisper-tiny-ar-quran) (Apache 2.0) | **no license declared** for the conversion; original model under Apache 2.0 |
+| Fine alignment (CTC): doubtful starts, word timestamps, correction | [`mostafanewir70/quran-recitation-ctc-onnx`](https://huggingface.co/mostafanewir70/quran-recitation-ctc-onnx) (4-bit, ~240 MB) | derived from [`rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final`](https://huggingface.co/rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final) | declared Apache 2.0, but **the base model is CC BY-NC 4.0 (non-commercial use)** |
 
-> ⚠️ **Usage commercial** : à cause du modèle wav2vec2 ci-dessus (base CC BY-NC 4.0), l'installateur et toute distribution qui l'inclut sont à réserver à un **usage non commercial**. Le code MIT, lui, est librement réutilisable.
+> ⚠️ **Commercial use**: because of the wav2vec2 model above (CC BY-NC 4.0 base), the installer and any distribution that includes it are for **non-commercial use** only. The MIT code itself is freely reusable.
 
-| Données | Source | Conditions |
+| Data | Source | Terms |
 |---|---|---|
-| Texte du Coran (Hafs), `electron/resources/quran.json` | [Tanzil](https://tanzil.net) (éditions *quran-simple* et *quran-simple-clean*), via [api.alquran.cloud](https://alquran.cloud/api) | [conditions de Tanzil](https://tanzil.net/docs/Text_License) : texte copié tel quel, avec mention de la source ; seule la basmala du verset 1 est rangée à part (verset 0) |
-| Textes Warsh et Qalûn, `electron/resources/quran-warsh.json`, `quran-qaloon.json` | Complexe du roi Fahd (KFGQPC), via [`fawazahmed0/quran-api`](https://github.com/fawazahmed0/quran-api) | conditions des éditions d'origine |
-| Minutages de référence des tests, `electron/tests/fixtures/` | [mp3quran.net](https://mp3quran.net) | données de test uniquement ; les enregistrements ne sont pas fournis |
-| Police arabe | [Amiri Quran](https://github.com/aliftype/amiri) (`@fontsource/amiri-quran`) | SIL Open Font License 1.1 |
-| ffmpeg | [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static) | **GPL-3.0** : le binaire ffmpeg est un programme séparé, appelé en ligne de commande ; l'installateur le contient, avec sa licence (`ffmpeg.exe.LICENSE`) |
-| Exécution des modèles | [transformers.js](https://github.com/huggingface/transformers.js), [onnxruntime](https://github.com/microsoft/onnxruntime) | Apache 2.0, MIT |
+| Quran text (Hafs), `electron/resources/quran.json` | [Tanzil](https://tanzil.net) (*quran-simple* and *quran-simple-clean* editions), via [api.alquran.cloud](https://alquran.cloud/api) | [Tanzil terms](https://tanzil.net/docs/Text_License): text copied verbatim, with source attribution; only the basmala of verse 1 is stored separately (verse 0) |
+| Warsh and Qalun texts, `electron/resources/quran-warsh.json`, `quran-qaloon.json` | King Fahd Complex (KFGQPC), via [`fawazahmed0/quran-api`](https://github.com/fawazahmed0/quran-api) | terms of the original editions |
+| Reference timings for tests, `electron/tests/fixtures/` | [mp3quran.net](https://mp3quran.net) | test data only; the recordings are not included |
+| Arabic font | [Amiri Quran](https://github.com/aliftype/amiri) (`@fontsource/amiri-quran`) | SIL Open Font License 1.1 |
+| ffmpeg | [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static) | **GPL-3.0**: the ffmpeg binary is a separate program, run from the command line; the installer ships it with its license (`ffmpeg.exe.LICENSE`) |
+| Model runtime | [transformers.js](https://github.com/huggingface/transformers.js), [onnxruntime](https://github.com/microsoft/onnxruntime) | Apache 2.0, MIT |
 
-## Fonctionnement
+## How it works
 
-**Analyse rapide (lecture Hafs, par défaut)** : 2 à 4 fois plus rapide, aussi précise.
-- Un petit modèle CTC (`Abdou/quran-asr-small`, 31 symboles, int8, 36 Mo, licence MIT, `models/noor-ctc`) donne toutes les 20 ms la probabilité de chaque lettre, par morceaux de 4 à 10 s coupés dans les silences.
-- Le passage récité (sourate, premiers et derniers versets) est trouvé à partir du texte lu au début et à la fin du fichier, ou imposé. Chaque morceau est aussi situé dans le Coran : un fichier qui enchaîne des sourates éloignées (Al-Fatiha puis une sourate, Al-Kawthar puis Al-Ikhlas…) est découpé en plusieurs passages, reliés par un saut dans l'alignement.
-- Un alignement de Viterbi (faisceau) confronte les lettres au texte connu, en tenant compte de l'isti'adha, de la basmala, des lettres ou mots sautés et des reprises du récitateur.
-- Les coupures suivent la même règle que ci-dessous (0,35 s avant la voix) ; début et fin de chaque verset sont pris sur les lettres vraiment entendues.
-- Le gros modèle wav2vec2 ne contrôle que les débuts douteux (pas de silence net, lettres mal reconnues ou sautées, verset non entendu), sur ±2,6 s.
-- Le minutage des mots sort du même alignement.
-- Si le passage n'est pas trouvé ou si l'alignement est mauvais, l'analyse classique ci-dessous prend le relais. Elle sert aussi toujours pour Warsh et Qalûn (variable `QVS_ENGINE=whisper` pour la forcer).
+**Fast analysis (Hafs reading, default)**: 2 to 4 times faster, just as accurate.
+- A small CTC model (`Abdou/quran-asr-small`, 31 symbols, int8, 36 MB, MIT license, `models/noor-ctc`) gives the probability of each letter every 20 ms, on 4 to 10 s chunks cut in silences.
+- The recited passage (surah, first and last verses) is found from the text heard at the start and end of the file, or forced. Each chunk is also located in the Quran: a file that chains surahs far apart (Al-Fatiha then another surah, Al-Kawthar then Al-Ikhlas…) is split into several passages, linked by a jump in the alignment.
+- A beam Viterbi alignment matches the letters against the known text, taking into account the isti'adha, the basmala, skipped letters or words, and the reciter going back.
+- Boundaries follow the same rule as below (0.35 s before the voice); the start and end of each verse come from the letters actually heard.
+- The large wav2vec2 model only checks doubtful starts (no clear silence, badly recognized or skipped letters, verse not heard), over ±2.6 s.
+- Word timestamps are computed afterwards, in the background, by the wav2vec2 model (step 7 below).
+- If the passage is not found or the alignment is poor, the classic analysis below takes over. It is also always used for Warsh and Qalun (variable `QVS_ENGINE=whisper` to force it).
 
-**Analyse classique (Whisper Tarteel)** :
+**Classic analysis (Tarteel Whisper)**:
 
-1. **Décodage** du fichier par ffmpeg (16 kHz mono).
-2. **Pauses** : énergie du signal, seuil adapté au fichier (bruit de fond / voix).
-3. **Morceaux** de ≤ 24 s coupés uniquement sur les pauses, transcrits par Tarteel.
-4. **Alignement** du texte entendu sur les 6236 versets (distance d'édition par mots, tolérante aux erreurs) : la sourate et le verset de départ sont trouvés automatiquement ; un fichier peut contenir plusieurs sourates, commencer en cours de sourate, contenir l'isti'adha ou des répétitions. Texte de référence au choix : **Hafs, Warsh ou Qalûn** (textes du Complexe du roi Fahd, numérotation des versets de Hafs). Un passage répété (souvent en fin de sourate) n'allonge pas le dernier verset ; quand le récitateur reprend un verset depuis son début, la coupure se place sur la reprise.
-5. **Coupures** : dans la pause entre deux versets (0,35 s avant la reprise de la voix, au plus la moitié du silence).
-6. **Alignement fin (CTC)** quand deux versets s'enchaînent sans pause nette (aucune pause ≥ 0,45 s dans le morceau à cet endroit), sur ±4 s autour de la frontière estimée : un second modèle (wav2vec2 affiné sur le Coran, `mostafanewir70/quran-recitation-ctc-onnx`, ~240 Mo, voir la licence plus bas) place chaque lettre dans le temps, à partir du texte connu du morceau ; la coupure est posée entre la dernière lettre du verset et la première du suivant. Si cet alignement est peu sûr, le verset est marqué « à vérifier » dans l'interface.
-7. **Minutage des mots** (en arrière-plan après l'analyse) : alignement CTC du texte exact de chaque verset sur son audio. Sert au karaoké et aux minutages par mot.
-8. **Export** par ffmpeg (MP3, M4A, OGG, WAV), **verset par verset ou mot par mot** (`085001_001.mp3`…), 3 fichiers en parallèle, nom `001001.mp3` (EveryAyah) ou autre modèle, basmala à part (`…000`), collée au verset 1 ou retirée. **Volume égal** : le fichier source est mesuré une fois (EBU R128) et le même gain est appliqué à chaque verset pour viser −16 LUFS, crête ≤ −1 dBTP (les nuances du récitateur entre versets sont gardées). **Silences resserrés** : le silence du début et de la fin de chaque verset est retiré (seuil 25 dB sous le volume moyen ; 0,1 s gardée avant la voix, 0,25 s après), fondus posés sur les bords resserrés. Fichier de minutage JSON (versets et mots) en option. Les réglages techniques (modèle, pause minimale, alignement CTC, fondu de 15 ms) ont des valeurs fixes : l'interface ne garde que la langue, la lecture (riwaya) et les choix d'export utiles.
-9. **Vérification** : chaque fichier exporté est réécouté par Tarteel et comparé au verset attendu (début ou fin coupés, mots du verset voisin). Rapport : entier, à écouter (un mot douteux au bord), à corriger.
-10. **Correction automatique** : pour un verset signalé, le texte du verset précédent, du verset et du suivant est réaligné (CTC) sur l'audio qui les couvre ; ses coupures sont replacées, puis seuls les fichiers modifiés sont réexportés et revérifiés (deux tours au plus).
+1. **Decoding** of the file by ffmpeg (16 kHz mono).
+2. **Pauses**: signal energy, threshold adapted to the file (background noise / voice).
+3. **Chunks** of ≤ 24 s cut only at pauses, transcribed by Tarteel.
+4. **Alignment** of the heard text against the 6236 verses (word edit distance, error tolerant): the surah and starting verse are found automatically; a file can contain several surahs, start mid-surah, contain the isti'adha or repetitions. Reference text: **Hafs, Warsh or Qalun** (King Fahd Complex texts, Hafs verse numbering). A repeated passage (often at the end of a surah) does not lengthen the last verse; when the reciter restarts a verse from its beginning, the boundary goes on the restart.
+5. **Boundaries**: in the pause between two verses (0.35 s before the voice resumes, at most half of the silence).
+6. **Fine alignment (CTC)** when two verses run together without a clear pause (no pause ≥ 0.45 s in the chunk at that point), over ±4 s around the estimated boundary: a second model (wav2vec2 fine-tuned on the Quran, `mostafanewir70/quran-recitation-ctc-onnx`, ~240 MB, see its license above) places each letter in time, from the known text of the chunk; the boundary goes between the last letter of the verse and the first of the next. If this alignment is unsure, the verse is flagged "to check" in the interface.
+7. **Word timestamps** (in the background after the analysis): CTC alignment of the exact text of each verse on its audio. Used for karaoke and word timestamps.
+8. **Export** by ffmpeg (MP3, M4A, OGG, WAV), **verse by verse or word by word** (`085001_001.mp3`…), 3 files in parallel, `001001.mp3` naming (EveryAyah) or another pattern, basmala as its own file (`…000`), attached to verse 1 or removed. **Even loudness**: the source file is measured once (EBU R128) and the same gain is applied to every verse to target −16 LUFS, peak ≤ −1 dBTP (the reciter's dynamics between verses are kept). **Trimmed silences**: silence at the start and end of each verse is removed (threshold 25 dB below the mean level; 0.1 s kept before the voice, 0.25 s after), with fades on the trimmed edges. Optional JSON timing file (verses and words). Technical settings (model, minimum pause, CTC alignment, 15 ms fade) have fixed values: the interface only keeps the language, the reading (riwaya) and the useful export choices.
+9. **Verification**: each exported file is listened to again by Tarteel and compared with the expected verse (cut start or end, words from the neighbouring verse). Report: complete, to listen to (one doubtful word at the edge), to fix.
+10. **Automatic correction**: for a flagged verse, the text of the previous verse, the verse and the next one is realigned (CTC) on the audio covering them; its boundaries are moved, then only the changed files are exported and checked again (two rounds at most).
 
-**Traitement automatique** : « Ajouter un dossier » (sous-dossiers compris) puis « Tout traiter » : analyse, export, vérification et correction de chaque fichier, l'un après l'autre ; la liste affiche ensuite pour chaque fichier les versets entiers, à écouter et à corriger.
+**Batch processing**: "Add a folder" (subfolders included) then "Process all": analysis, export, verification and correction of each file, one after the other; the list then shows, for each file, the complete verses, those to listen to and those to fix.
 
-**Réanalyse instantanée** : la transcription de chaque fichier et les calculs du modèle CTC sont gardés en cache (`%APPDATA%\quran-ayah-timing\models\transcripts` et `…\ctc`, 400 Mo au plus) ; changer de sourate imposée, de lecture ou de réglage d'alignement ne prend que quelques secondes (Al-Buruj : 95 s → 5 s).
+**Instant re-analysis**: each file's transcription and the CTC model's computations are cached (`%APPDATA%\quran-ayah-timing\models\transcripts` and `…\ctc`, 400 MB at most); changing the forced surah, the reading or an alignment setting only takes a few seconds (Al-Buruj: 95 s → 5 s).
 
-Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, lecture mot à mot (mot surligné, clic sur un mot pour l'écouter), ajustement ±0,1 s, **versets manquants** (« Placer » à la tête de lecture : le verset prend la fin ou le début du segment voisin ; ou « Absent » s'il n'est pas dans l'enregistrement), **passage suivant à écouter** (`N`, `Maj+N` pour le précédent : coupure incertaine, verset signalé par la vérification ou peu reconnu, écouté 2 s de part et d'autre de la coupure en cause), annuler / rétablir (`Ctrl+Z` / `Ctrl+Y`), raccourcis `Espace`, `↑`/`↓`, `[`/`]`. Langues : français, arabe (de droite à gauche), anglais. Les fichiers, analyses et retouches sont enregistrés et retrouvés au lancement suivant (`%APPDATA%\quran-ayah-timing\session.json`).
+In the interface: waveform (boundaries draggable with the mouse, zoom with the wheel), playback of each verse, word-by-word playback (highlighted word, click a word to hear it), ±0.1 s adjustment, **missing verses** ("Place" at the playhead: the verse takes the end or start of the neighbouring segment; or "Absent" if it isn't in the recording), **next passage to check** (`N`, `Shift+N` for the previous one: uncertain boundary, verse flagged by verification or poorly recognized, played 2 s on each side of the boundary in question), undo / redo (`Ctrl+Z` / `Ctrl+Y`), shortcuts `Space`, `↑`/`↓`, `[`/`]`. Languages: English, French, Arabic (right to left). Files, analyses and edits are saved and restored at the next launch (`%APPDATA%\quran-ayah-timing\session.json`).
 
+## Detailed measurements
 
-## Précision mesurée
+Fast analysis versus classic analysis, Ali Jaber (QuranicAudio), empty cache, Ryzen 5 3500U; gap between verse starts and Ali Jaber's reference timings:
 
-Analyse rapide contre analyse classique, Ali Jaber (QuranicAudio), cache vide, Ryzen 5 3500U ; écart des débuts de verset aux minutages de référence de quran-app :
-
-| Sourate (durée) | Classique | Rapide | Écart médian classique → rapide | Écarts > 0,5 s |
+| Surah (length) | Classic | Fast | Median gap classic → fast | Gaps > 0.5 s |
 |---|---|---|---|---|
-| Al-Ikhlas (16 s) | 11,7 s | 3,2 s | 0,15 → 0,01 s | 0 → 0 |
-| Al-Mulk (5 min 29) | 78,8 s | 36 à 49 s (selon la charge de la machine) | 0,23 → 0,25 s | 0 → 0 |
-| Al-Kahf (24 min 55) | 597 s | 151 s | 0,21 → 0,12 s | 2 (jusqu'à 7,5 s) → 1 (1,1 s) |
+| Al-Ikhlas (16 s) | 11.7 s | 3.2 s | 0.15 → 0.01 s | 0 → 0 |
+| Al-Mulk (5 min 29) | 78.8 s | 36 to 49 s (depending on machine load) | 0.23 → 0.25 s | 0 → 0 |
+| Al-Kahf (24 min 55) | 597 s | 151 s | 0.21 → 0.12 s | 2 (up to 7.5 s) → 1 (1.1 s) |
 
-(La référence coupe 0,1 s avant la voix, l'application 0,35 s : un écart d'environ 0,25 s est normal.)
+(The reference cuts 0.1 s before the voice, the app 0.35 s: a gap of about 0.25 s is normal.)
 
-Comparaison avec les minutages de mp3quran.net (modèle base) :
+Comparison with mp3quran.net timings (base model):
 
-| Récitation | Versets trouvés | Écart médian |
+| Recitation | Verses found | Median gap |
 |---|---|---|
-| Ash-Shuraim — Al-Mulk | 30/30 | 0,12 s |
-| Al-Minshawi — Al-A'la | 19/19 | 0,11 s |
-| Al-Muaiqly — An-Naba' | 40/40 | 0,8 s (la référence coupe à la fin du verset précédent, ici à 0,35 s avant la voix) |
+| Ash-Shuraim — Al-Mulk | 30/30 | 0.12 s |
+| Al-Minshawi — Al-A'la | 19/19 | 0.11 s |
+| Al-Muaiqly — An-Naba' | 40/40 | 0.8 s (the reference cuts at the end of the previous verse, here 0.35 s before the voice) |
 
-Versets enchaînés sans pause (test : pause minimale forcée à 3 s) — coupures sans pause nette :
+Verses chained without a pause (test: minimum pause forced to 3 s) — boundaries without a clear pause:
 
-| Récitation | Sans CTC (≤ 0,3 s) | Avec CTC (≤ 0,3 s) | Écart médian avec CTC |
+| Recitation | Without CTC (≤ 0.3 s) | With CTC (≤ 0.3 s) | Median gap with CTC |
 |---|---|---|---|
-| Al-Minshawi — Al-A'la | 50 % | 100 % | 0,09 s |
-| Ash-Shuraim — Al-Mulk | 61 % | 100 % | 0,05 s |
+| Al-Minshawi — Al-A'la | 50 % | 100 % | 0.09 s |
+| Ash-Shuraim — Al-Mulk | 61 % | 100 % | 0.05 s |
 
-Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (modèle 4 bits, ~0,7 s de calcul par seconde d'audio) ne tourne que sur une fenêtre de ±4 s autour de chaque frontière sans pause nette (alignement à bords libres sur un texte un peu plus large), et ne repasse sur le morceau entier que si cette fenêtre ne donne pas un résultat sûr. Alignement fin d'Al-Mulk : 164 s → 43 s (analyse complète 165 s → 45 s hors transcription en cache), précision identique ; test sans pauses (pause minimale 3 s) : Al-Mulk 141 s → 97 s, An-Naba' 204 s → 174 s, Al-A'la inchangé (frontières trop serrées : les fenêtres couvrent le morceau). Mesuré sur un Ryzen 5 3500U : le GPU intégré (DirectML) est 4 fois plus lent que le processeur pour Whisper et ne fait pas tourner le modèle CTC ; traiter par lots ou en parallèle n'apporte presque rien (×1,14). Le processeur est la limite.
-
+Speed: about 2.5 times faster than real time without CTC; CTC (4-bit model, ~0.7 s of computing per second of audio) only runs on a ±4 s window around each boundary without a clear pause (free-edge alignment on a slightly wider text), and only goes over the whole chunk again if that window doesn't give a sure result. Fine alignment of Al-Mulk: 164 s → 43 s (full analysis 165 s → 45 s excluding cached transcription), same accuracy; test without pauses (minimum pause 3 s): Al-Mulk 141 s → 97 s, An-Naba' 204 s → 174 s, Al-A'la unchanged (boundaries too close: the windows cover the chunk). Measured on a Ryzen 5 3500U: the integrated GPU (DirectML) is 4 times slower than the CPU for Whisper and doesn't run the CTC model; batching or running in parallel brings almost nothing (×1.14). The CPU is the limit.
 
 ## Structure
 
-| Chemin | Rôle |
+| Path | Role |
 |---|---|
-| `electron/main.ts` | Application de bureau : fenêtre, dialogues, IPC, protocole `media://` pour l'écoute |
-| `electron/server.ts` | Version navigateur : serveur local (interface, appels du moteur, envoi des fichiers, avancement en direct) |
-| `electron/backend.ts` | Partie commune aux deux : worker de calcul, appels du moteur, lecture des fichiers audio par plages |
-| `electron/preload.ts` | API `window.splitter` exposée à l'interface (bureau) |
-| `src/app/services/web-api.ts` | La même API dans le navigateur, branchée sur le serveur local |
-| `electron/worker.ts` | Worker de calcul : analyse, mots, vérification (file d'attente, modèles gardés en mémoire) |
-| `electron/exporter.ts` | Export des versets, noms de fichiers, basmala, fichiers de minutage |
-| `electron/pipeline/audio.ts` | ffmpeg, énergie, pauses, morceaux, découpe |
-| `electron/pipeline/models.ts` | Modèles embarqués : chargement local sans réseau, sinon téléchargement |
-| `electron/pipeline/noor.ts` | Petit modèle CTC : spectrogramme, probabilités des lettres toutes les 20 ms |
-| `electron/pipeline/fast.ts` | Analyse rapide (Hafs) : passages récités, Viterbi sur le texte, coupures, contrôle wav2vec2 des débuts douteux |
-| `electron/pipeline/asr.ts` | Modèles Whisper de Tarteel (transformers.js + onnxruntime-node) |
-| `electron/pipeline/align.ts` | Alignement texte entendu ↔ Coran, placement des coupures |
-| `electron/pipeline/ctc.ts` | Alignement forcé CTC (Viterbi par lettre) pour les frontières sans pause |
-| `electron/pipeline/words.ts` | Minutage de chaque mot (CTC par verset) |
-| `electron/pipeline/fix.ts` | Correction automatique des coupures signalées |
-| `electron/pipeline/verify.ts` | Vérification des fichiers exportés (retranscription + comparaison) |
-| `electron/pipeline/quran.ts` | Texte du Coran normalisé |
-| `electron/cli.ts`, `electron/eval.ts` | Outils : analyse en ligne de commande, mesure de précision |
-| `electron/tests/` | Tests `node:test` : alignement synthétique, export, précision |
-| `shared/types.ts` | Types communs moteur / interface |
-| `src/app/services/splitter.service.ts` | État de l'interface : fichiers, réglages, session enregistrée, annuler / rétablir |
-| `src/app/services/i18n.service.ts` | Textes de l'interface en français, arabe, anglais |
-| `src/app/home/` | Écran principal |
-| `src/app/components/waveform/` | Forme d'onde interactive |
+| `electron/main.ts` | Desktop app: window, dialogs, IPC, `media://` protocol for playback |
+| `electron/server.ts` | Browser version: local server (interface, engine calls, file upload, live progress) |
+| `electron/backend.ts` | Shared by both: compute worker, engine calls, audio file reading by ranges |
+| `electron/preload.ts` | `window.splitter` API exposed to the interface (desktop) |
+| `src/app/services/web-api.ts` | The same API in the browser, connected to the local server |
+| `electron/worker.ts` | Compute worker: analysis, words, verification (queue, models kept in memory) |
+| `electron/exporter.ts` | Verse export, file names, basmala, timing files |
+| `electron/pipeline/audio.ts` | ffmpeg, energy, pauses, chunks, cutting |
+| `electron/pipeline/models.ts` | Bundled models: local loading without network, otherwise download |
+| `electron/pipeline/noor.ts` | Small CTC model: spectrogram, letter probabilities every 20 ms |
+| `electron/pipeline/fast.ts` | Fast analysis (Hafs): recited passages, Viterbi over the text, boundaries, wav2vec2 check of doubtful starts |
+| `electron/pipeline/asr.ts` | Tarteel Whisper models (transformers.js + onnxruntime-node) |
+| `electron/pipeline/align.ts` | Heard text ↔ Quran alignment, boundary placement |
+| `electron/pipeline/ctc.ts` | CTC forced alignment (per-letter Viterbi) for boundaries without a pause |
+| `electron/pipeline/words.ts` | Timestamp of each word (CTC per verse) |
+| `electron/pipeline/fix.ts` | Automatic correction of flagged boundaries |
+| `electron/pipeline/verify.ts` | Verification of exported files (re-transcription + comparison) |
+| `electron/pipeline/quran.ts` | Normalized Quran text |
+| `electron/cli.ts`, `electron/eval.ts` | Tools: command-line analysis, accuracy measurement |
+| `electron/tests/` | `node:test` tests: synthetic alignment, export, accuracy |
+| `shared/types.ts` | Types shared by engine and interface |
+| `src/app/services/splitter.service.ts` | Interface state: files, settings, saved session, undo / redo |
+| `src/app/services/i18n.service.ts` | Interface texts in French, Arabic, English |
+| `src/app/home/` | Main screen |
+| `src/app/components/waveform/` | Interactive waveform |
 
-Données de l'application : `%APPDATA%\quran-ayah-timing` (Windows), `~/Library/Application Support/quran-ayah-timing` (macOS), `~/.config/quran-ayah-timing` (Linux) — repris automatiquement de l'ancien dossier `quran-verse-splitter` s'il existe — modèles en cache, caches de transcription et de CTC (400 Mo au plus), session (`session.json` pour le bureau, `session-web.json` pour le navigateur), fichiers envoyés depuis le navigateur (`uploads/`).
+App data: `%APPDATA%\quran-ayah-timing` (Windows), `~/Library/Application Support/quran-ayah-timing` (macOS), `~/.config/quran-ayah-timing` (Linux) — automatically taken over from the old `quran-verse-splitter` folder if it exists — cached models, transcription and CTC caches (400 MB at most), session (`session.json` for desktop, `session-web.json` for the browser), files uploaded from the browser (`uploads/`).
 
-## Contribuer
+## Contributing
 
-Les rapports de bugs et propositions sont les bienvenus (onglet *Issues*). Avant une contribution : `npm run lint` pour le style, `npm run test:pipeline` pour le moteur. Pour les tests de précision, placez vos propres enregistrements dans `electron/tests/audio/` (non versionnés).
+Bug reports and suggestions are welcome (*Issues* tab). Before contributing: `npm run lint` for style, `npm run test:pipeline` for the engine. For the accuracy tests, put your own recordings in `electron/tests/audio/` (not versioned).
 
-## Licence
+## License
 
-Code : [MIT](LICENSE) © 2026 Abdoulaye Fall. Modèles d'IA et textes : voir [Modèles d'IA et données](#modèles-dia-et-données).
+Code: [MIT](LICENSE) © 2026 Abdoulaye Fall. AI models and texts: see [AI models and data](#ai-models-and-data).
