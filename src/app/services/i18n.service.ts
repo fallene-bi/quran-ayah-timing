@@ -3,7 +3,7 @@ import { Injectable, computed, effect, signal } from '@angular/core';
 export type Lang = 'fr' | 'ar' | 'en';
 
 const fr = {
-  'app.title': 'Découpeur de versets',
+  'app.title': 'Horodatage des versets',
   'top.analyzeAll': 'Analyser tout',
   'top.settings': 'Réglages',
   'banner.noElectron': 'Interface ouverte hors d’Electron : lancez npm run electron:dev pour analyser et découper.',
@@ -217,7 +217,7 @@ const fr = {
 export type Key = keyof typeof fr;
 
 const en: Record<Key, string> = {
-  'app.title': 'Verse Splitter',
+  'app.title': 'Ayah Timing',
   'top.analyzeAll': 'Analyze all',
   'top.settings': 'Settings',
   'banner.noElectron': 'Interface opened outside Electron: run npm run electron:dev to analyze and split.',
@@ -425,7 +425,7 @@ const en: Record<Key, string> = {
 };
 
 const ar: Record<Key, string> = {
-  'app.title': 'مقسِّم الآيات',
+  'app.title': 'توقيت الآيات',
   'top.analyzeAll': 'تحليل الكل',
   'top.settings': 'الإعدادات',
   'banner.noElectron': 'الواجهة مفتوحة خارج Electron: شغّل npm run electron:dev للتحليل والتقسيم.',

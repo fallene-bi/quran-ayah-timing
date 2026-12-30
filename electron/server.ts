@@ -15,7 +15,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { JobProgress } from '../shared/types';
-import { AUDIO, createEngine, serveMedia } from './backend';
+import { AUDIO, createEngine, dataDir, serveMedia } from './backend';
 import { setModelsDir } from './pipeline/models';
 
 const root = path.join(__dirname, '..', '..');
@@ -26,7 +26,7 @@ const appData =
   (process.platform === 'darwin'
     ? path.join(os.homedir(), 'Library', 'Application Support')
     : (process.env['XDG_CONFIG_HOME'] ?? path.join(os.homedir(), '.config')));
-const shared = path.join(appData, 'quran-verse-splitter');
+const shared = dataDir(appData);
 const userData = process.env['QVS_PROFILE'] ?? shared;
 const resourcesDir = path.join(root, 'electron', 'resources');
 const modelsDir = path.join(root, 'models');
@@ -182,7 +182,7 @@ if (!fs.existsSync(path.join(www, 'index.html'))) {
 
 server.listen(port, '127.0.0.1', () => {
   const address = `http://127.0.0.1:${port}/`;
-  console.log(`Découpeur de versets : ${address}  (Ctrl+C pour arrêter)`);
+  console.log(`Horodatage des versets : ${address}  (Ctrl+C pour arrêter)`);
   if (process.env['QVS_NO_OPEN'] !== '1') {
     const [cmd, args] =
       process.platform === 'win32'

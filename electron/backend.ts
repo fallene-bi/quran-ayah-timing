@@ -34,6 +34,24 @@ export interface EngineDirs {
   sessionFile: string;
 }
 
+/**
+ * Dossier de données de l'application dans `appData` (modèles en cache, session, fichiers envoyés).
+ * Au premier lancement sous le nouveau nom, celui de l'ancien nom (« quran-verse-splitter ») est repris
+ * tel quel ; s'il est occupé (ancienne version encore ouverte), il est utilisé sans être déplacé.
+ */
+export function dataDir(appData: string): string {
+  const dir = path.join(appData, 'quran-ayah-timing');
+  const old = path.join(appData, 'quran-verse-splitter');
+  if (!fs.existsSync(dir) && fs.existsSync(old)) {
+    try {
+      fs.renameSync(old, dir);
+    } catch {
+      return old;
+    }
+  }
+  return dir;
+}
+
 /** Extensions audio reconnues (choix de dossier, dépôt de fichiers) */
 export const AUDIO = [
   'mp3',

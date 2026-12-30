@@ -13,7 +13,7 @@ analyzeFile(
   { model: model as 'base' | 'tiny', surah: +surah, startAyah: +ayah, minPause: +(process.env['MIN_PAUSE'] ?? 0.3), ctc: process.env['CTC'] !== '0', words: false, riwaya: (process.env['RIWAYA'] as 'hafs') ?? 'hafs' },
   {
     resourcesDir: path.join(__dirname, '..', '..', 'electron', 'resources'),
-    cacheDir: process.env['MODELS_DIR'] ?? path.join(os.homedir(), '.quran-verse-splitter', 'models'),
+    cacheDir: process.env['MODELS_DIR'] ?? path.join(os.homedir(), '.quran-ayah-timing', 'models'),
     signal: new AbortController().signal,
     progress: (stage, f, msg) => process.stderr.write(`\r${stage} ${Math.round(f * 100)}% ${msg ?? ''}`.padEnd(70)),
   },

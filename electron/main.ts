@@ -2,11 +2,12 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import path from 'node:path';
 import type { JobProgress } from '../shared/types';
-import { AUDIO, createEngine, listAudio, serveMedia } from './backend';
+import { AUDIO, createEngine, dataDir, listAudio, serveMedia } from './backend';
 import { setModelsDir } from './pipeline/models';
 
 const isDev = !app.isPackaged && process.env['ELECTRON_DEV'] === '1';
 const root = path.join(__dirname, '..', '..');
+app.setPath('userData', dataDir(app.getPath('appData')));
 const resourcesDir = app.isPackaged
   ? path.join(process.resourcesPath, 'resources')
   : path.join(root, 'electron', 'resources');
@@ -37,7 +38,7 @@ function createWindow() {
     height: 860,
     minWidth: 980,
     minHeight: 620,
-    title: 'Découpeur de versets',
+    title: 'Horodatage des versets',
     backgroundColor: '#f6f4ef',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false },

@@ -1,10 +1,10 @@
-# Découpeur de versets
+# Horodatage des versets — `quran-ayah-timing`
 
-Découpe des récitations du Coran **verset par verset** (ou mot par mot), pour n'importe quelle sourate, avec plusieurs fichiers à la fois. L'IA reconnaît la sourate et place chaque coupure dans les pauses ; on écoute, on ajuste, puis on exporte un fichier par verset (`001001.mp3`, format EveryAyah) avec le minutage en JSON.
+Horodate et découpe des récitations du Coran **verset par verset** (ou mot par mot), pour n'importe quelle sourate, avec plusieurs fichiers à la fois. L'IA reconnaît la sourate et place chaque coupure dans les pauses ; on écoute, on ajuste, puis on exporte un fichier par verset (`001001.mp3`, format EveryAyah) avec le minutage en JSON.
 
 **Tout tourne sur votre ordinateur, sans connexion** : aucun fichier audio n'est envoyé où que ce soit.
 
-> *Quran verse splitter: cuts Quran recitations into one audio file per verse (or per word), for any surah, fully offline. Desktop app (Windows installer) or local web app in your browser. Interface in French, English and Arabic.*
+> *Quran Ayah Timing: timestamps and cuts Quran recitations into one audio file per verse (or per word), for any surah, fully offline. Desktop app (Windows installer) or local web app in your browser. Interface in French, English and Arabic.*
 
 ## Fonctionnalités
 
@@ -20,7 +20,7 @@ Découpe des récitations du Coran **verset par verset** (ou mot par mot), pour 
 
 ### Application de bureau
 
-- **Windows** : installateur `Découpeur de versets Setup x.y.z.exe` (onglet *Releases* du dépôt, ou à construire avec `npm run dist`). Les modèles d'IA sont inclus (~700 Mo) : aucun téléchargement après l'installation.
+- **Windows** : installateur `Horodatage des versets Setup x.y.z.exe` (onglet *Releases* du dépôt, ou à construire avec `npm run dist`). Les modèles d'IA sont inclus (~700 Mo) : aucun téléchargement après l'installation.
 - **Depuis les sources** : `npm install` puis `npm run electron`. Développé et testé sous Windows ; macOS et Linux devraient fonctionner (Electron, Node et ffmpeg y existent) mais n'ont pas été essayés.
 
 ### Dans le navigateur
@@ -32,7 +32,7 @@ npm run web
 
 `npm run web` compile l'interface et lance un **serveur local** (`http://127.0.0.1:5178`), puis ouvre le navigateur. Le moteur (modèles d'IA, ffmpeg, export) tourne sur votre ordinateur, exactement comme dans l'application de bureau ; seule l'interface est dans le navigateur.
 
-- Les fichiers choisis ou déposés sont copiés dans le dossier de travail de l'application (`…/quran-verse-splitter/uploads`), les versets découpés sont écrits dans le dossier d'export choisi (par défaut `~/Music/Versets`).
+- Les fichiers choisis ou déposés sont copiés dans le dossier de travail de l'application (`…/quran-ayah-timing/uploads`), les versets découpés sont écrits dans le dossier d'export choisi (par défaut `~/Music/Versets`).
 - Le serveur n'écoute que sur `127.0.0.1` (inaccessible depuis le réseau) ; chaque appel porte un jeton tiré au lancement, connu de la seule page servie.
 - Variables : `PORT` (défaut `5178`), `QVS_NO_OPEN=1` (ne pas ouvrir le navigateur). `npm run web:serve` relance le serveur sans recompiler.
 - Ce n'est pas un site hébergé : chacun lance le serveur sur sa propre machine.
@@ -106,9 +106,9 @@ Le code de ce dépôt est sous **licence MIT**. Les modèles et les textes utili
 
 **Traitement automatique** : « Ajouter un dossier » (sous-dossiers compris) puis « Tout traiter » : analyse, export, vérification et correction de chaque fichier, l'un après l'autre ; la liste affiche ensuite pour chaque fichier les versets entiers, à écouter et à corriger.
 
-**Réanalyse instantanée** : la transcription de chaque fichier et les calculs du modèle CTC sont gardés en cache (`%APPDATA%\quran-verse-splitter\models\transcripts` et `…\ctc`, 400 Mo au plus) ; changer de sourate imposée, de lecture ou de réglage d'alignement ne prend que quelques secondes (Al-Buruj : 95 s → 5 s).
+**Réanalyse instantanée** : la transcription de chaque fichier et les calculs du modèle CTC sont gardés en cache (`%APPDATA%\quran-ayah-timing\models\transcripts` et `…\ctc`, 400 Mo au plus) ; changer de sourate imposée, de lecture ou de réglage d'alignement ne prend que quelques secondes (Al-Buruj : 95 s → 5 s).
 
-Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, lecture mot à mot (mot surligné, clic sur un mot pour l'écouter), ajustement ±0,1 s, **versets manquants** (« Placer » à la tête de lecture : le verset prend la fin ou le début du segment voisin ; ou « Absent » s'il n'est pas dans l'enregistrement), **passage suivant à écouter** (`N`, `Maj+N` pour le précédent : coupure incertaine, verset signalé par la vérification ou peu reconnu, écouté 2 s de part et d'autre de la coupure en cause), annuler / rétablir (`Ctrl+Z` / `Ctrl+Y`), raccourcis `Espace`, `↑`/`↓`, `[`/`]`. Langues : français, arabe (de droite à gauche), anglais. Les fichiers, analyses et retouches sont enregistrés et retrouvés au lancement suivant (`%APPDATA%\quran-verse-splitter\session.json`).
+Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, lecture mot à mot (mot surligné, clic sur un mot pour l'écouter), ajustement ±0,1 s, **versets manquants** (« Placer » à la tête de lecture : le verset prend la fin ou le début du segment voisin ; ou « Absent » s'il n'est pas dans l'enregistrement), **passage suivant à écouter** (`N`, `Maj+N` pour le précédent : coupure incertaine, verset signalé par la vérification ou peu reconnu, écouté 2 s de part et d'autre de la coupure en cause), annuler / rétablir (`Ctrl+Z` / `Ctrl+Y`), raccourcis `Espace`, `↑`/`↓`, `[`/`]`. Langues : français, arabe (de droite à gauche), anglais. Les fichiers, analyses et retouches sont enregistrés et retrouvés au lancement suivant (`%APPDATA%\quran-ayah-timing\session.json`).
 
 
 ## Précision mesurée
@@ -171,7 +171,7 @@ Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (mod
 | `src/app/home/` | Écran principal |
 | `src/app/components/waveform/` | Forme d'onde interactive |
 
-Données de l'application : `%APPDATA%\quran-verse-splitter` (Windows), `~/Library/Application Support/quran-verse-splitter` (macOS), `~/.config/quran-verse-splitter` (Linux) — modèles en cache, caches de transcription et de CTC (400 Mo au plus), session (`session.json` pour le bureau, `session-web.json` pour le navigateur), fichiers envoyés depuis le navigateur (`uploads/`).
+Données de l'application : `%APPDATA%\quran-ayah-timing` (Windows), `~/Library/Application Support/quran-ayah-timing` (macOS), `~/.config/quran-ayah-timing` (Linux) — repris automatiquement de l'ancien dossier `quran-verse-splitter` s'il existe — modèles en cache, caches de transcription et de CTC (400 Mo au plus), session (`session.json` pour le bureau, `session-web.json` pour le navigateur), fichiers envoyés depuis le navigateur (`uploads/`).
 
 ## Contribuer
 

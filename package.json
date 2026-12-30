@@ -1,5 +1,5 @@
 {
-  "name": "quran-verse-splitter",
+  "name": "quran-ayah-timing",
   "version": "0.0.1",
   "author": "Abdoulaye Fall",
   "license": "MIT",
@@ -68,11 +68,11 @@
     "wait-on": "^9.5.1"
   },
   "prettier": "@ionic/prettier-config",
-  "description": "Découpe des récitations du Coran verset par verset, hors ligne : application de bureau (Electron) ou navigateur (serveur local)",
+  "description": "Horodatage et découpe des récitations du Coran verset par verset, hors ligne : application de bureau (Electron) ou navigateur (serveur local)",
   "main": "dist-electron/electron/main.js",
   "build": {
-    "appId": "com.quranversesplitter.app",
-    "productName": "Découpeur de versets",
+    "appId": "com.quranayahtiming.app",
+    "productName": "Horodatage des versets",
     "directories": {
       "output": "release"
     },

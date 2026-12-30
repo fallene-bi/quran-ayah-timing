@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'models');
-const appCache = path.join(process.env.APPDATA ?? path.join(os.homedir(), '.config'), 'quran-verse-splitter', 'models');
+const appCache = path.join(process.env.APPDATA ?? path.join(os.homedir(), '.config'), 'quran-ayah-timing', 'models');
 
 /** Modèles fournis : identifiant, fichiers ONNX attendus, chargement (pour le téléchargement) */
 const MODELS = [

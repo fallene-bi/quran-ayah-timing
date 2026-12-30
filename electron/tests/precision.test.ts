@@ -15,7 +15,7 @@ import { analyzeFile } from '../pipeline/analyze';
 const root = path.join(__dirname, '..', '..', '..', 'electron');
 const audioDir = process.env['QVS_AUDIO_DIR'] ?? path.join(root, 'tests', 'audio');
 const cacheDir =
-  process.env['MODELS_DIR'] ?? (process.env['APPDATA'] ? path.join(process.env['APPDATA'], 'quran-verse-splitter', 'models') : path.join(os.homedir(), '.quran-verse-splitter', 'models'));
+  process.env['MODELS_DIR'] ?? (process.env['APPDATA'] ? path.join(process.env['APPDATA'], 'quran-ayah-timing', 'models') : path.join(os.homedir(), '.quran-ayah-timing', 'models'));
 
 interface Case {
   name: string;
