@@ -1,19 +1,40 @@
 # Horodatage des versets — `quran-ayah-timing`
 
-Horodate et découpe des récitations du Coran **verset par verset** (ou mot par mot), pour n'importe quelle sourate, avec plusieurs fichiers à la fois. L'IA reconnaît la sourate et place chaque coupure dans les pauses ; on écoute, on ajuste, puis on exporte un fichier par verset (`001001.mp3`, format EveryAyah) avec le minutage en JSON.
+**Vous donnez un fichier audio de récitation du Coran, l'application génère automatiquement l'horodatage de chaque verset et de chaque mot** : début et fin, en secondes, pour n'importe quel récitateur et n'importe quelle sourate. Elle peut aussi découper l'audio en un fichier par verset ou par mot.
 
 **Tout tourne sur votre ordinateur, sans connexion** : aucun fichier audio n'est envoyé où que ce soit.
 
-> *Quran Ayah Timing: timestamps and cuts Quran recitations into one audio file per verse (or per word), for any surah, fully offline. Desktop app (Windows installer) or local web app in your browser. Interface in French, English and Arabic.*
+> *Quran Ayah Timing: give it any Quran recitation audio file and it automatically generates the timestamps of every verse (ayah) and every word, for any reciter and any surah — fully offline. Optional export of one audio file per verse or per word. Desktop app (Windows installer) or local web app in your browser. Interface in French, English and Arabic.*
+
+## Ce que fait l'application
+
+1. **Importer** un ou plusieurs fichiers audio (MP3, WAV, M4A, OGG, FLAC…), ou un dossier entier.
+2. **Analyse automatique** : l'IA écoute la récitation, reconnaît la sourate et les versets récités, puis place le début et la fin de chaque verset, et de chaque mot. Aucune information à saisir : ni sourate, ni récitateur, ni verset de départ.
+3. **Contrôle** (facultatif) : écouter chaque verset, suivre le karaoké mot à mot, déplacer une frontière à la souris.
+4. **Export de l'horodatage** et, si vous le souhaitez, des fichiers audio découpés.
+
+Extrait d'un horodatage généré pour Al-Ikhlas (`112.versets.json`, temps en secondes dans le fichier d'origine ; ici la basmala est collée au verset 1) :
+
+```json
+{
+  "source": "112.mp3",
+  "verses": [
+    { "surah": 112, "surahName": "Al-Ikhlaas", "ayah": 1, "withBasmala": true, "start": 0, "end": 5.25,
+      "words": [ { "text": "بِسْمِ", "start": 0.12, "end": 0.36 }, { "text": "اللَّهِ", "start": 0.46, "end": 0.88 }, "…" ] },
+    "…"
+  ]
+}
+```
 
 ## Fonctionnalités
 
-- Reconnaissance automatique de la sourate et des versets, même si le fichier commence en cours de sourate, enchaîne plusieurs sourates (même éloignées), contient l'isti'adha, la basmala ou des répétitions.
+- **N'importe quelle récitation** : la sourate et les versets sont reconnus seuls, même si le fichier commence en cours de sourate, enchaîne plusieurs sourates (même éloignées), contient l'isti'adha, la basmala ou des répétitions.
+- **Horodatage par verset et par mot**, exporté en **JSON** (versets et mots), **CSV**, **LRC** (karaoké, un horodatage par mot) ou **étiquettes Audacity**.
+- **Découpe audio** en option : un fichier par verset (`001001.mp3`, format EveryAyah) ou par mot (`085001_001.mp3`), en MP3, M4A, OGG ou WAV, volume égal (−16 LUFS), silences resserrés, basmala à part, collée au verset 1 ou retirée.
 - Lectures **Hafs** (analyse rapide), **Warsh** et **Qalûn**.
-- Édition : forme d'onde, écoute verset par verset, karaoké mot à mot, ajustement des coupures (±0,1 s, glisser à la souris), versets manquants à placer, annuler / rétablir, raccourcis clavier.
-- Export MP3, M4A, OGG ou WAV, **verset par verset ou mot par mot**, volume égal (−16 LUFS), silences resserrés, basmala à part, collée au verset 1 ou retirée, minutage JSON.
-- **Vérification** de chaque fichier exporté (réécouté par l'IA) et **correction automatique** des coupures douteuses.
+- **Vérification** de chaque verset exporté (réécouté par l'IA) et **correction automatique** des frontières douteuses.
 - Traitement d'un dossier entier en une fois.
+- Édition : forme d'onde, écoute verset par verset, karaoké mot à mot, ajustement des frontières (±0,1 s, glisser à la souris), versets manquants à placer, annuler / rétablir, raccourcis clavier.
 - Interface en français, anglais et arabe (de droite à gauche).
 
 ## Utilisation
@@ -32,7 +53,7 @@ npm run web
 
 `npm run web` compile l'interface et lance un **serveur local** (`http://127.0.0.1:5178`), puis ouvre le navigateur. Le moteur (modèles d'IA, ffmpeg, export) tourne sur votre ordinateur, exactement comme dans l'application de bureau ; seule l'interface est dans le navigateur.
 
-- Les fichiers choisis ou déposés sont copiés dans le dossier de travail de l'application (`…/quran-ayah-timing/uploads`), les versets découpés sont écrits dans le dossier d'export choisi (par défaut `~/Music/Versets`).
+- Les fichiers choisis ou déposés sont copiés dans le dossier de travail de l'application (`…/quran-ayah-timing/uploads`), l'horodatage et les versets découpés sont écrits dans le dossier d'export choisi (par défaut `~/Music/Versets`).
 - Le serveur n'écoute que sur `127.0.0.1` (inaccessible depuis le réseau) ; chaque appel porte un jeton tiré au lancement, connu de la seule page servie.
 - Variables : `PORT` (défaut `5178`), `QVS_NO_OPEN=1` (ne pas ouvrir le navigateur). `npm run web:serve` relance le serveur sans recompiler.
 - Ce n'est pas un site hébergé : chacun lance le serveur sur sa propre machine.
