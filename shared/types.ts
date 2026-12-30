@@ -19,6 +19,11 @@ export interface AnalyzeOptions {
   /** Calculer le minutage de chaque mot après l'analyse (karaoké, export par mot) */
   words: boolean;
   riwaya: Riwaya;
+  /**
+   * Moteur : « auto » = analyse rapide (modèle de Noor + alignement sur le texte, lecture Hafs), avec repli
+   * sur la transcription Whisper si elle échoue ; « whisper » = transcription Whisper seulement
+   */
+  engine?: 'auto' | 'whisper';
 }
 
 /** Un verset repéré dans un fichier audio (ayah 0 = basmala) */

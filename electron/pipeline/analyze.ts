@@ -10,6 +10,8 @@ import { quietestPoint } from './audio';
 import type { QuranText } from './quran';
 import { loadAsr, transcribe } from './asr';
 import { loadQuran } from './quran';
+import { analyzeFast } from './fast';
+import { noorAvailable } from './noor';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,6 +59,16 @@ export async function analyzeFile(file: string, o: AnalyzeOptions, ctx: AnalyzeC
   const db = frameEnergy(pcm);
   const chunks = buildChunks(speechRegions(db, o.minPause), db);
   const quran = loadQuran(ctx.resourcesDir, o.riwaya);
+  // Analyse rapide (Hafs) : modèle de Noor + alignement sur le texte ; repli sur Whisper si elle échoue
+  if (o.riwaya === 'hafs' && (o.engine ?? 'auto') === 'auto' && process.env['QVS_ENGINE'] !== 'whisper' && noorAvailable()) {
+    const fast = await analyzeFast(pcm, quran, { cacheDir: ctx.cacheDir, signal: ctx.signal, progress: (st, f, m) => ctx.progress(st, f, m), ctc: o.ctc, surah: o.surah, startAyah: o.startAyah }).catch(
+      (e: unknown) => {
+        if (ctx.signal.aborted) throw e;
+        return null;
+      },
+    );
+    if (fast) return { duration, peaks: peaks(pcm, Math.min(200_000, Math.ceil(duration * 50))), verses: fast.verses, chunks: fast.chunks, riwaya: o.riwaya, cached: false };
+  }
   const key = transcriptKey(file, o.model, o.minPause);
   const saved = readTranscript(ctx.cacheDir, key);
   const items = saved ?? (await transcribeAll(pcm, chunks, o, ctx));

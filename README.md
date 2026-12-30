@@ -18,6 +18,17 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 
 ## Fonctionnement
 
+**Analyse rapide (lecture Hafs, par défaut)** : 2 à 4 fois plus rapide, aussi précise.
+- Un petit modèle (zipformer CTC de Noor, 31 symboles, int8, 36 Mo, licence MIT, `models/noor-ctc`) donne toutes les 20 ms la probabilité de chaque lettre, par morceaux de 4 à 10 s coupés dans les silences.
+- Le passage récité (sourate, premiers et derniers versets) est trouvé à partir du texte lu au début et à la fin du fichier, ou imposé.
+- Un alignement de Viterbi (faisceau) confronte les lettres au texte connu, en tenant compte de l'isti'adha, de la basmala, des lettres ou mots sautés et des reprises du récitateur.
+- Les coupures suivent la même règle que ci-dessous (0,35 s avant la voix) ; début et fin de chaque verset sont pris sur les lettres vraiment entendues.
+- Le gros modèle wav2vec2 ne contrôle que les débuts douteux (pas de silence net, lettres mal reconnues ou sautées, verset non entendu), sur ±2,6 s.
+- Le minutage des mots sort du même alignement.
+- Si le passage n'est pas trouvé ou si l'alignement est mauvais, l'analyse classique ci-dessous prend le relais. Elle sert aussi toujours pour Warsh et Qalûn (variable `QVS_ENGINE=whisper` pour la forcer).
+
+**Analyse classique (Whisper Tarteel)** :
+
 1. **Décodage** du fichier par ffmpeg (16 kHz mono).
 2. **Pauses** : énergie du signal, seuil adapté au fichier (bruit de fond / voix).
 3. **Morceaux** de ≤ 24 s coupés uniquement sur les pauses, transcrits par Tarteel.
@@ -36,6 +47,16 @@ Application de bureau (Ionic Angular + Electron) qui découpe des récitations d
 Dans l'interface : forme d'onde (frontières déplaçables à la souris, zoom à la molette), écoute de chaque verset, lecture mot à mot (mot surligné, clic sur un mot pour l'écouter), ajustement ±0,1 s, **versets manquants** (« Placer » à la tête de lecture : le verset prend la fin ou le début du segment voisin ; ou « Absent » s'il n'est pas dans l'enregistrement), **couper** un verset à la tête de lecture (la suite devient le verset voisin manquant), **fusionner** avec le suivant, **passage suivant à écouter** (`N`, `Maj+N` pour le précédent : coupure incertaine, verset signalé par la vérification ou peu reconnu, écouté 2 s de part et d'autre de la coupure en cause), annuler / rétablir (`Ctrl+Z` / `Ctrl+Y`), raccourcis `Espace`, `↑`/`↓`, `[`/`]`. Langues : français, arabe (de droite à gauche), anglais. Les fichiers, analyses et retouches sont enregistrés et retrouvés au lancement suivant (`%APPDATA%\quran-verse-splitter\session.json`).
 
 ## Précision mesurée
+
+Analyse rapide contre analyse classique, Ali Jaber (QuranicAudio), cache vide, Ryzen 5 3500U ; écart des débuts de verset aux minutages de référence de quran-app :
+
+| Sourate (durée) | Classique | Rapide | Écart médian classique → rapide | Écarts > 0,5 s |
+|---|---|---|---|---|
+| Al-Ikhlas (16 s) | 11,7 s | 3,2 s | 0,15 → 0,01 s | 0 → 0 |
+| Al-Mulk (5 min 29) | 78,8 s | 36 à 49 s (selon la charge de la machine) | 0,23 → 0,25 s | 0 → 0 |
+| Al-Kahf (24 min 55) | 597 s | 151 s | 0,21 → 0,12 s | 2 (jusqu'à 7,5 s) → 1 (1,1 s) |
+
+(La référence coupe 0,1 s avant la voix, l'application 0,35 s : un écart d'environ 0,25 s est normal.)
 
 Comparaison avec les minutages de mp3quran.net (modèle base) :
 
@@ -64,6 +85,8 @@ Vitesse : environ 2,5 fois plus rapide que le temps réel sans CTC ; le CTC (mod
 | `electron/exporter.ts` | Export des versets, noms de fichiers, basmala, fichiers de minutage |
 | `electron/pipeline/audio.ts` | ffmpeg, énergie, pauses, morceaux, découpe |
 | `electron/pipeline/models.ts` | Modèles embarqués : chargement local sans réseau, sinon téléchargement |
+| `electron/pipeline/noor.ts` | Petit modèle de Noor : spectrogramme, probabilités des lettres toutes les 20 ms |
+| `electron/pipeline/fast.ts` | Analyse rapide (Hafs) : passage récité, Viterbi sur le texte, coupures, contrôle wav2vec2 des débuts douteux |
 | `electron/pipeline/asr.ts` | Modèles Tarteel (transformers.js + onnxruntime-node) |
 | `electron/pipeline/align.ts` | Alignement texte entendu ↔ Coran, placement des coupures |
 | `electron/pipeline/ctc.ts` | Alignement forcé CTC (Viterbi par lettre) pour les frontières sans pause |
