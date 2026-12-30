@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-This license covers the source code of this repository only. The AI models
-and the Quran texts it uses keep their own licenses and terms, listed in
-README.md ("Modèles d'IA et données"). In particular, the wav2vec2 alignment
-model is derived from a model licensed CC BY-NC 4.0 (non-commercial use only).
