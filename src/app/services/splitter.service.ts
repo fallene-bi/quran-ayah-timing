@@ -12,7 +12,6 @@ import type {
   VerifyItem,
   VerseSegment,
 } from '../../../shared/types';
-import { renderVerseFrames } from './video-frames';
 
 declare global {
   interface Window {
@@ -54,8 +53,6 @@ export interface FileJob {
   verify?: VerifyItem[];
   /** Versets dont les coupures ont été replacées automatiquement après vérification */
   fixed?: string[];
-  /** Vidéos écrites */
-  videoCount?: number;
   /** Versets marqués absents de l'enregistrement (« sourate:verset ») : ne sont plus signalés comme manquants */
   absent?: string[];
   wordFiles?: number;
@@ -88,7 +85,6 @@ const DEFAULTS: Settings = {
     loudness: true,
     trim: true,
     unit: 'verse',
-    video: false,
   },
 };
 
@@ -150,7 +146,15 @@ export class SplitterService {
   private loadSettings(): Settings {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Settings>;
-      return { analyze: { ...DEFAULTS.analyze, ...saved.analyze }, export: { ...DEFAULTS.export, ...saved.export } };
+      // Seules la lecture (riwaya) et les options d'export visibles restent réglables : le reste
+      // reprend toujours la valeur la plus sûre, même si une ancienne version l'avait changé.
+      const fixedAnalyze = { model: DEFAULTS.analyze.model, surah: 0, startAyah: 1, minPause: DEFAULTS.analyze.minPause, ctc: true, words: true };
+      const ex = { ...DEFAULTS.export, ...saved.export };
+      const timings = ex.timings.includes('json') ? (['json'] as const) : [];
+      return {
+        analyze: { ...DEFAULTS.analyze, ...saved.analyze, ...fixedAnalyze },
+        export: { ...ex, audio: true, fadeMs: DEFAULTS.export.fadeMs, autoFix: ex.verify, timings: [...timings] },
+      };
     } catch {
       return structuredClone(DEFAULTS);
     }
@@ -425,8 +429,8 @@ export class SplitterService {
       this.updateExport({ outDir: dir });
       options = this.settings().export;
     }
-    // Le minutage des mots est nécessaire pour l'export mot par mot et la vidéo, utile aux minutages
-    const needWords = options.unit === 'word' || options.video || (options.timings.length && this.settings().analyze.words);
+    // Le minutage des mots est nécessaire pour l'export mot par mot, utile aux minutages
+    const needWords = options.unit === 'word' || (options.timings.length && this.settings().analyze.words);
     if (needWords && job.verses.some((v) => !v.words)) {
       await this.waitWords(id);
       await this.computeWords(id);
@@ -442,10 +446,8 @@ export class SplitterService {
         exportCount: r.files.length,
         wordFiles: r.wordFiles,
         timingFiles: r.timingFiles,
-        videoCount: undefined,
       });
       if (options.verify && options.audio && options.unit === 'verse' && r.files.length) await this.verifyAndFix(id, r);
-      if (options.video) await this.renderVideos(id, r);
     } catch (e) {
       this.patch(id, { status: 'error', progress: idle(), verifying: undefined, error: this.errorText(e) });
     }
@@ -495,36 +497,6 @@ export class SplitterService {
       this.patch(id, { verifying: undefined });
       if (this.errorText(e) !== 'Annulé') throw e;
     }
-  }
-
-  /** Une vidéo par verset exporté (texte surligné mot à mot), dans le sous-dossier « videos » */
-  private async renderVideos(id: string, exported: ExportResult) {
-    const api = this.api!;
-    const job = this.get(id)!;
-    const list = job.verses.filter((v) => exported.bases[this.key(v)]);
-    let n = 0;
-    for (const v of list) {
-      this.patch(id, { verifying: { stage: 'video', value: n / list.length, count: [n + 1, list.length] } });
-      await this.makeVideo(id, v, `${exported.dir}/videos/${exported.bases[this.key(v)]}.mp4`);
-      n++;
-    }
-    this.patch(id, { verifying: undefined, videoCount: n });
-  }
-
-  /** Vidéo d'un verset ; renvoie le chemin du fichier écrit */
-  async makeVideo(id: string, v: VerseSegment, out?: string): Promise<string | null> {
-    const job = this.get(id);
-    if (!job || !this.api) return null;
-    const riwaya = this.riwayaOf(job);
-    const text = await this.api.verseText(v.surah, v.ayah, riwaya);
-    const meta = this.surahs()[v.surah - 1];
-    const frames = await renderVerseFrames(v, text, {
-      surahName: meta?.en ?? String(v.surah),
-      surahArabic: meta?.name ?? '',
-      reference: v.ayah === 0 ? `${v.surah} · basmala` : `${v.surah}:${v.ayah}`,
-    });
-    const target = out ?? `${job.exportDir ?? this.settings().export.outDir}/videos/${String(v.surah).padStart(3, '0')}${String(v.ayah).padStart(3, '0')}.mp4`;
-    return this.api.renderVideo({ id, path: job.path, verse: v, frames, out: target, loudness: this.settings().export.loudness });
   }
 
   async exportAll() {

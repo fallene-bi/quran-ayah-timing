@@ -4,8 +4,7 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import type { AnalysisResult, AnalyzeOptions, AsrModel, ExportRequest, FixRequest, FixResult, JobProgress, Riwaya, SavedSession, VerifyItem, VerifyRequest, VerseSegment, VideoRequest, WordsRequest } from '../shared/types';
-import { renderVideo } from './video';
+import type { AnalysisResult, AnalyzeOptions, AsrModel, ExportRequest, FixRequest, FixResult, JobProgress, Riwaya, SavedSession, VerifyItem, VerifyRequest, VerseSegment, WordsRequest } from '../shared/types';
 import { exportVerses } from './exporter';
 import { isDownloaded } from './pipeline/asr';
 import { setModelsDir } from './pipeline/models';
@@ -179,7 +178,6 @@ function registerIpc() {
   ipcMain.handle('words', (_e, request: WordsRequest) => runJob<VerseSegment[]>({ kind: 'words', id: request.id, request }));
   ipcMain.handle('verify', (_e, request: VerifyRequest) => runJob<VerifyItem[]>({ kind: 'verify', id: request.id, request }));
   ipcMain.handle('fix', (_e, request: FixRequest) => runJob<FixResult>({ kind: 'fix', id: request.id, request }));
-  ipcMain.handle('render-video', (_e, request: VideoRequest) => renderVideo(request));
   ipcMain.handle('cancel', (_e, id: string) => {
     for (const kind of ['analyze', 'words', 'verify', 'fix']) worker?.postMessage({ type: 'cancel', key: `${kind}:${id}` } satisfies WorkerIn);
   });

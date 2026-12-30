@@ -16,7 +16,6 @@ const api: SplitterApi = {
   verify: (request) => ipcRenderer.invoke('verify', request),
   computeWords: (request) => ipcRenderer.invoke('words', request),
   fix: (request) => ipcRenderer.invoke('fix', request),
-  renderVideo: (request) => ipcRenderer.invoke('render-video', request),
   saveSession: (session) => ipcRenderer.invoke('save-session', session),
   loadSession: () => ipcRenderer.invoke('load-session'),
   fileExists: (p) => ipcRenderer.invoke('file-exists', p),

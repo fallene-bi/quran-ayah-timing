@@ -111,18 +111,6 @@ export interface FixResult {
   failed: string[];
 }
 
-/** Vidéo d'un verset : images (une par mot surligné) rendues par l'interface, assemblées par ffmpeg */
-export interface VideoRequest {
-  id: string;
-  path: string;
-  verse: VerseSegment;
-  /** Images PNG (base64, sans en-tête data:) et instant de début de chacune, relatif au verset */
-  frames: { png: string; at: number }[];
-  out: string;
-  /** Même gain que l'export audio (volume égal, -16 LUFS) */
-  loudness?: boolean;
-}
-
 /** Session enregistrée : fichiers, analyses et retouches, retrouvés au prochain lancement */
 export interface SavedSession {
   version: 1;
@@ -179,8 +167,6 @@ export interface ExportOptions {
   /** Replacer automatiquement les coupures des versets signalés, puis réexporter et revérifier */
   autoFix: boolean;
   unit: ExportUnit;
-  /** Écrire aussi une vidéo par verset (texte surligné mot à mot) */
-  video: boolean;
   /** Volume égal : tout le fichier source amené à -16 LUFS (même gain pour chaque verset), crête ≤ -1 dBTP */
   loudness: boolean;
   /** Resserrer les silences du début et de la fin de chaque verset (0,1 s gardée avant la voix, 0,25 s après) */
@@ -258,7 +244,6 @@ export interface SplitterApi {
   verify(request: VerifyRequest): Promise<VerifyItem[]>;
   computeWords(request: WordsRequest): Promise<VerseSegment[]>;
   fix(request: FixRequest): Promise<FixResult>;
-  renderVideo(request: VideoRequest): Promise<string>;
   saveSession(session: SavedSession): Promise<void>;
   loadSession(): Promise<SavedSession | null>;
   fileExists(path: string): Promise<boolean>;

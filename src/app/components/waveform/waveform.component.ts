@@ -19,11 +19,6 @@ import { I18nService } from '../../services/i18n.service';
       (wheel)="wheel($event)"
       [style.cursor]="cursor()"
     ></canvas>
-    <div class="wave-hint">
-      <span>{{ fmt(view().start) }}</span>
-      <span class="wave-help">{{ t('wave.hint') }}</span>
-      <span>{{ fmt(view().end) }}</span>
-    </div>
   `,
   styleUrl: './waveform.component.scss',
 })
@@ -164,7 +159,7 @@ export class WaveformComponent {
     const canvas = this.canvas().nativeElement;
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    let h = canvas.clientHeight;
     if (!w || !h) return;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -182,6 +177,10 @@ export class WaveformComponent {
     const d = this.duration();
     const { start, end } = this.view();
     if (!d || end <= start) return;
+    // Règle graduée en bas, l'onde au-dessus
+    const RULER = 20;
+    const fullH = h;
+    h = fullH - RULER;
 
     // Bandes des versets
     const verses = this.verses();
@@ -194,15 +193,15 @@ export class WaveformComponent {
       ctx.fillRect(x0, 0, x1 - x0, h);
       if (x1 - x0 > 26) {
         ctx.fillStyle = i === this.selected() ? accent : color('--wave-label', '#5b6b68');
-        ctx.font = '600 11px system-ui, sans-serif';
-        ctx.fillText(v.ayah === 0 ? 'ب' : String(v.ayah), Math.max(x0, 0) + 5, 14);
+        ctx.font = '600 11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(v.ayah === 0 ? 'ب' : String(v.ayah), Math.max(x0, 0) + 6, 15);
       }
     });
 
     // Forme d'onde (enveloppe max par colonne de pixels)
     const peaks = this.peaks();
-    const mid = h / 2 + 6;
-    const amp = h / 2 - 12;
+    const mid = h / 2 + 8;
+    const amp = h / 2 - 16;
     if (peaks.length) {
       const perSec = peaks.length / d;
       for (let x = 0; x < w; x++) {
@@ -233,11 +232,43 @@ export class WaveformComponent {
       }
     });
 
-    // Tête de lecture
+    // Règle : graduations toutes les ~90 px, étiquettes m:ss
+    ctx.fillStyle = color('--wave-ruler-bg', 'rgba(0,0,0,0.03)');
+    ctx.fillRect(0, h, w, RULER);
+    ctx.fillStyle = color('--wave-edge', 'rgba(31,42,42,0.35)');
+    ctx.fillRect(0, h, w, 1);
+    const span = end - start;
+    const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+    const step = steps.find((x) => (x / span) * w >= 90) ?? 600;
+    const minor = step / 5;
+    const label = color('--wave-label', '#5b6b68');
+    ctx.font = '500 10.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+    for (let k = Math.ceil(start / minor); k * minor <= end; k++) {
+      const t = k * minor;
+      const x = Math.round(this.t2x(t, w)) + 0.5;
+      const major = k % 5 === 0;
+      ctx.fillStyle = color('--wave-edge', 'rgba(31,42,42,0.35)');
+      ctx.fillRect(x, h, 1, major ? 6 : 3);
+      if (major) {
+        ctx.fillStyle = label;
+        const m = Math.floor(t / 60);
+        const sec = t - m * 60;
+        ctx.fillText(`${m}:${(step < 1 ? sec.toFixed(1) : String(Math.round(sec))).padStart(step < 1 ? 4 : 2, '0')}`, x + 4, h + 14);
+      }
+    }
+
+    // Tête de lecture : trait et petit repère en haut
     const px = this.t2x(this.time(), w);
     if (px >= 0 && px <= w) {
-      ctx.fillStyle = color('--wave-playhead', '#c2410c');
-      ctx.fillRect(Math.round(px) - 1, 0, 2, h);
+      const head = color('--wave-playhead', '#c2410c');
+      ctx.fillStyle = head;
+      ctx.fillRect(Math.round(px) - 0.5, 0, 1.5, fullH);
+      ctx.beginPath();
+      ctx.moveTo(px - 5, 0);
+      ctx.lineTo(px + 5, 0);
+      ctx.lineTo(px, 6);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 }

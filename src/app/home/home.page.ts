@@ -1,23 +1,8 @@
 import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import {
-  IonButton,
-  IonContent,
-  IonIcon,
-  IonCheckbox,
-  IonInput,
-  IonModal,
-  IonProgressBar,
-  IonSelect,
-  IonSelectOption,
-  IonSpinner,
-  IonToggle,
-  ToastController,
-} from '@ionic/angular';
+import { IonContent, IonIcon, IonModal, IonProgressBar, IonSpinner, ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  cutOutline,
-  gitMergeOutline,
   playForwardOutline,
   eyeOffOutline,
   addOutline,
@@ -44,10 +29,14 @@ import {
   locateOutline,
   folderOutline,
   playCircleOutline,
-  videocamOutline,
   constructOutline,
-  documentTextOutline,
   chevronDownOutline,
+  ellipsisHorizontal,
+  helpCircleOutline,
+  checkmarkOutline,
+  documentOutline,
+  musicalNoteOutline,
+  timeOutline,
 } from 'ionicons/icons';
 import type { ExportUnit, Riwaya, TimingFormat, VerifyItem, VerseSegment, WordTiming } from '../../../shared/types';
 import { I18nService, type Key, type Lang } from '../services/i18n.service';
@@ -58,21 +47,7 @@ import { SplitterService, type FileJob, type Progress } from '../services/splitt
   selector: 'app-home',
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
-  imports: [
-    FormsModule,
-    IonContent,
-    IonButton,
-    IonIcon,
-    IonProgressBar,
-    IonModal,
-    IonSelect,
-    IonSelectOption,
-    IonInput,
-    IonToggle,
-    IonCheckbox,
-    IonSpinner,
-    WaveformComponent,
-  ],
+  imports: [FormsModule, IonContent, IonIcon, IonProgressBar, IonModal, IonSpinner, WaveformComponent],
 })
 export class HomePage implements OnDestroy {
   readonly s = inject(SplitterService);
@@ -83,16 +58,8 @@ export class HomePage implements OnDestroy {
     { code: 'ar', label: 'العربية' },
     { code: 'en', label: 'English' },
   ];
-  readonly timingFormats: { code: TimingFormat; label: string }[] = [
-    { code: 'json', label: 'JSON' },
-    { code: 'csv', label: 'CSV' },
-    { code: 'lrc', label: 'LRC' },
-    { code: 'audacity', label: 'Audacity' },
-  ];
   readonly riwayat: Riwaya[] = ['hafs', 'warsh', 'qaloon'];
   private preview?: HTMLAudioElement;
-  /** Verset dont la vidéo est en cours de création */
-  readonly videoBusy = signal(-1);
   protected readonly Math = Math;
   private toast = inject(ToastController);
   private audioRef = viewChild<ElementRef<HTMLAudioElement>>('audio');
@@ -103,7 +70,25 @@ export class HomePage implements OnDestroy {
   readonly playing = signal(false);
   readonly dragging = signal(false);
   readonly settingsOpen = signal(false);
-  readonly showChunks = signal(false);
+  readonly exportOpen = signal(false);
+  readonly redoOpen = signal(false);
+  /** Menu déroulant ouvert */
+  readonly menu = signal<'add' | 'list' | 'file' | 'help' | null>(null);
+
+  /** Raccourcis clavier et souris, tirés des textes « touches : action » de la langue courante */
+  readonly shortcuts = computed(() => {
+    this.i18n.lang();
+    return [this.t('shortcuts.list'), this.t('wave.hint')]
+      .join(' · ')
+      .split(' · ')
+      .map((item) => {
+        const k = item.indexOf(':');
+        const label = item.slice(k + 1).trim();
+        return { keys: item.slice(0, k).trim(), label: label.charAt(0).toLocaleUpperCase() + label.slice(1) };
+      })
+      .filter((x) => x.keys && x.label);
+  });
+  readonly anyDialog = computed(() => this.settingsOpen() || this.exportOpen() || this.redoOpen());
   /** Sourate imposée pour réanalyser le fichier choisi (0 = auto) */
   readonly redoSurah = signal(0);
   readonly redoAyah = signal(1);
@@ -153,6 +138,72 @@ export class HomePage implements OnDestroy {
     });
     return out;
   });
+
+  /** Rapport de vérification par verset (« sourate:verset ») */
+  private readonly flagged = computed(() => new Map((this.job()?.verify ?? []).filter((x) => x.status !== 'ok').map((x) => [`${x.surah}:${x.ayah}`, x])));
+
+  /** Lignes de la liste : en-têtes de sourate, versets, et versets manquants à leur place */
+  readonly rows = computed(() => {
+    type Row = { kind: 'surah'; surah: number } | { kind: 'verse'; v: VerseSegment; i: number } | { kind: 'missing'; key: string; surah: number; ayah: number };
+    const vs = this.verses();
+    const miss = this.missing().map((key) => {
+      const [surah, ayah] = key.split(':').map(Number);
+      return { key, surah, ayah, k: surah * 1000 + ayah };
+    });
+    const out: Row[] = [];
+    let m = 0;
+    let surah = -1;
+    const head = (n: number) => {
+      if (n !== surah) out.push({ kind: 'surah', surah: (surah = n) });
+    };
+    vs.forEach((v, i) => {
+      while (m < miss.length && miss[m].k < this.order(v)) {
+        head(miss[m].surah);
+        out.push({ kind: 'missing', key: miss[m].key, surah: miss[m].surah, ayah: miss[m].ayah });
+        m++;
+      }
+      head(v.surah);
+      out.push({ kind: 'verse', v, i });
+    });
+    return out;
+  });
+
+  /** État affiché sur la ligne d'un verset (le plus important seulement) */
+  rowState(v: VerseSegment): { cls: string; label: string; title: string } | null {
+    const item = this.flagged().get(`${v.surah}:${v.ayah}`);
+    if (item) return { cls: item.status === 'error' ? 'danger' : 'warn', label: this.t(item.status === 'error' ? 'row.fix' : 'row.listen'), title: this.issueText(item) };
+    if (this.job()?.fixed?.includes(`${v.surah}:${v.ayah}`)) return { cls: 'ok', label: this.t('verify.fixedBadge'), title: this.t('verify.fixed', { n: 1 }) };
+    if (v.check) return { cls: 'warn', label: this.t('verse.check'), title: this.methodLabel(v) };
+    if (v.manual) return { cls: 'accent', label: this.t('verse.manual'), title: this.t('verse.manualHelp') };
+    if (v.confidence < 0.5) return { cls: 'warn', label: this.t('row.low'), title: this.t('verse.recognized', { p: (v.confidence * 100).toFixed(0) }) };
+    return null;
+  }
+
+  /** Sourates du fichier, pour l'en-tête */
+  readonly surahsLabel = computed(() => [...new Set(this.verses().map((v) => v.surah))].map((n) => this.s.surahName(n)).join(', '));
+
+  toggleMenu(name: 'add' | 'list' | 'file' | 'help', e: Event) {
+    e.stopPropagation();
+    this.menu.set(this.menu() === name ? null : name);
+  }
+
+  @HostListener('document:click')
+  closeMenu() {
+    if (this.menu()) this.menu.set(null);
+  }
+
+  openRedo() {
+    const first = this.verses()[0];
+    // Proposé par défaut : la sourate trouvée, à partir de son premier verset trouvé
+    this.redoSurah.set(first?.surah ?? 0);
+    this.redoAyah.set(Math.max(1, first?.ayah ?? 1));
+    this.redoOpen.set(true);
+  }
+
+  runRedo() {
+    this.redoOpen.set(false);
+    this.redo();
+  }
 
   /** Rang (1…n) du passage choisi parmi les passages à écouter, 0 s'il n'en fait pas partie */
   readonly problemRank = computed(() => this.problems().findIndex((p) => p.i === this.selectedVerse()) + 1);
@@ -274,8 +325,6 @@ export class HomePage implements OnDestroy {
 
   constructor() {
     addIcons({
-      cutOutline,
-      gitMergeOutline,
       playForwardOutline,
       eyeOffOutline,
       arrowUndoOutline,
@@ -285,9 +334,7 @@ export class HomePage implements OnDestroy {
       locateOutline,
       folderOutline,
       playCircleOutline,
-      videocamOutline,
       constructOutline,
-      documentTextOutline,
       chevronDownOutline,
       addOutline,
       alertCircleOutline,
@@ -306,6 +353,12 @@ export class HomePage implements OnDestroy {
       stopOutline,
       trashOutline,
       downloadOutline,
+      ellipsisHorizontal,
+      helpCircleOutline,
+      checkmarkOutline,
+      documentOutline,
+      musicalNoteOutline,
+      timeOutline,
     });
     // Nouveau fichier choisi : on repart du début
     effect(() => {
@@ -354,22 +407,6 @@ export class HomePage implements OnDestroy {
     this.s.updateExport({ unit });
   }
 
-  async videoOf(i: number, e: Event) {
-    e.stopPropagation();
-    const j = this.job();
-    const v = this.verses()[i];
-    if (!j || !v || this.videoBusy() >= 0) return;
-    this.videoBusy.set(i);
-    try {
-      const out = await this.s.makeVideo(j.id, v);
-      if (out) void this.notify(this.t('toast.video', { name: out.split(/[\\/]/).pop() ?? out }));
-    } catch (err) {
-      void this.notify(this.t('toast.videoFail', { error: err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err) }));
-    } finally {
-      this.videoBusy.set(-1);
-    }
-  }
-
   isFixed(item: VerifyItem): boolean {
     return !!this.job()?.fixed?.includes(`${item.surah}:${item.ayah}`);
   }
@@ -412,7 +449,6 @@ export class HomePage implements OnDestroy {
         if (j.words) return this.progressLabel(j.words);
         if (j.status === 'exported') {
           const parts = [j.exportCount ? this.t('status.exported', { n: j.exportCount }) : j.wordFiles ? this.t('status.exportedWords', { n: j.wordFiles }) : this.t('status.exportedTimings')];
-          if (j.videoCount) parts.push(this.t('status.videos', { n: j.videoCount }));
           return parts.join(' · ');
         }
         const surahs = [...new Set(j.verses.map((x) => x.surah))].map((n) => this.s.surahName(n)).join(', ');
@@ -433,6 +469,7 @@ export class HomePage implements OnDestroy {
   async exportCurrent() {
     const j = this.job();
     if (!j) return;
+    this.exportOpen.set(false);
     await this.s.exportJob(j.id);
     const after = this.s.jobs().find((x) => x.id === j.id);
     if (after?.status === 'exported')
@@ -647,38 +684,6 @@ export class HomePage implements OnDestroy {
     if (!this.placeMissing(key)) void this.notify(this.t('toast.placeFail', { key }));
   }
 
-  /** Coupe le verset à la tête de lecture : la partie coupée devient le verset voisin manquant (suivant, sinon précédent) */
-  splitVerse(index: number, e: Event) {
-    e.stopPropagation();
-    const v = this.verses()[index];
-    const t = this.time();
-    if (!v) return;
-    if (t <= v.start + 0.1 || t >= v.end - 0.1) return void this.notify(this.t('toast.splitOutside'));
-    const have = new Set(this.verses().map((x) => `${x.surah}:${x.ayah}`));
-    const count = this.s.surahs()[v.surah - 1]?.ayahs ?? 0;
-    const next = `${v.surah}:${v.ayah + 1}`;
-    const prev = `${v.surah}:${v.ayah - 1}`;
-    if (v.ayah + 1 <= count && !have.has(next)) this.placeMissing(next, t);
-    else if (v.ayah > 1 && !have.has(prev)) this.placeMissing(prev, t);
-    else void this.notify(this.t('toast.splitNoRoom'));
-  }
-
-  /** Fusionne le verset avec le suivant (même sourate) : le verset suivant redevient manquant */
-  mergeNext(index: number, e: Event) {
-    e.stopPropagation();
-    if (!this.canMerge(index)) return;
-    this.update((list) => {
-      list[index].end = list[index + 1].end;
-      list.splice(index + 1, 1);
-    });
-    this.selectVerse(index);
-  }
-
-  canMerge(index: number): boolean {
-    const vs = this.verses();
-    return !!vs[index + 1] && vs[index + 1].surah === vs[index].surah;
-  }
-
   setAbsent(key: string | string[], on: boolean) {
     const j = this.job();
     if (j) this.s.setAbsent(j.id, Array.isArray(key) ? key : [key], on);
@@ -700,6 +705,12 @@ export class HomePage implements OnDestroy {
     const m = Math.floor(t / 60);
     const s = t - m * 60;
     return `${m}:${s.toFixed(2).padStart(5, '0')}`;
+  }
+
+  /** Durée sans les centièmes (en-tête) */
+  fmtShort(t: number): string {
+    const m = Math.floor(t / 60);
+    return `${m}:${String(Math.floor(t - m * 60)).padStart(2, '0')}`;
   }
 
   verseLabel(v: VerseSegment): string {
@@ -733,7 +744,8 @@ export class HomePage implements OnDestroy {
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
-    if (this.settingsOpen() || /INPUT|TEXTAREA|SELECT|ION-/.test(target.tagName)) return;
+    if (e.key === 'Escape' && this.menu()) return this.menu.set(null);
+    if (this.anyDialog() || /INPUT|TEXTAREA|SELECT|ION-/.test(target.tagName)) return;
     // Annuler / rétablir les retouches
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
