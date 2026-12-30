@@ -1,4 +1,14 @@
-import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonContent, IonIcon, IonModal, IonProgressBar, IonSpinner, ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -110,14 +120,23 @@ export class HomePage implements OnDestroy {
     const have = new Set(vs.map((v) => `${v.surah}:${v.ayah}`));
     const absent = new Set(this.job()?.absent ?? []);
     const out: string[] = [];
-    const first = vs[0];
-    const last = vs[vs.length - 1];
-    for (let s = first.surah; s <= last.surah; s++) {
-      const from = s === first.surah ? Math.max(1, first.ayah) : 1;
-      const to = s === last.surah ? last.ayah : meta[s - 1].ayahs;
-      for (let a = from; a <= to; a++) if (!have.has(`${s}:${a}`) && !absent.has(`${s}:${a}`)) out.push(`${s}:${a}`);
+    const add = (s: number, from: number, to: number) => {
+      for (let a = Math.max(1, from); a <= to; a++)
+        if (!have.has(`${s}:${a}`) && !absent.has(`${s}:${a}`)) out.push(`${s}:${a}`);
+    };
+    // Entre deux versets trouvés : le trou dans la même sourate ; d'une sourate à une autre, la fin de
+    // l'une et le début de l'autre. Les sourates entières entre les deux (récitation de sourates
+    // éloignées, ex. Al-Kawthar puis Al-Ikhlas) ne sont pas réclamées.
+    for (let i = 1; i < vs.length; i++) {
+      const p = vs[i - 1];
+      const v = vs[i];
+      if (v.surah === p.surah) add(v.surah, p.ayah + 1, v.ayah - 1);
+      else if (v.surah > p.surah) {
+        add(p.surah, p.ayah + 1, meta[p.surah - 1]?.ayahs ?? 0);
+        add(v.surah, 1, v.ayah - 1);
+      }
     }
-    return out;
+    return [...new Set(out)];
   });
 
   /**
@@ -125,13 +144,20 @@ export class HomePage implements OnDestroy {
    * coupure de début incertaine, ou verset peu reconnu. `at` : où écouter (autour du début, de la fin, ou tout le verset).
    */
   readonly problems = computed(() => {
-    const flagged = new Map((this.job()?.verify ?? []).filter((x) => x.status !== 'ok').map((x) => [`${x.surah}:${x.ayah}`, x]));
+    const flagged = new Map(
+      (this.job()?.verify ?? []).filter((x) => x.status !== 'ok').map((x) => [`${x.surah}:${x.ayah}`, x]),
+    );
     const out: { i: number; at: 'start' | 'end' | 'whole' }[] = [];
     this.verses().forEach((v, i) => {
       const item = flagged.get(`${v.surah}:${v.ayah}`);
       if (item) {
         const k = item.issues.map((x) => x.k);
-        const at = k.includes('startCut') || k.includes('startPrev') ? 'start' : k.includes('endCut') || k.includes('endNext') ? 'end' : 'whole';
+        const at =
+          k.includes('startCut') || k.includes('startPrev')
+            ? 'start'
+            : k.includes('endCut') || k.includes('endNext')
+              ? 'end'
+              : 'whole';
         out.push({ i, at });
       } else if (v.check) out.push({ i, at: 'start' });
       else if (v.confidence < 0.5 && !v.manual) out.push({ i, at: 'whole' });
@@ -140,11 +166,16 @@ export class HomePage implements OnDestroy {
   });
 
   /** Rapport de vérification par verset (« sourate:verset ») */
-  private readonly flagged = computed(() => new Map((this.job()?.verify ?? []).filter((x) => x.status !== 'ok').map((x) => [`${x.surah}:${x.ayah}`, x])));
+  private readonly flagged = computed(
+    () => new Map((this.job()?.verify ?? []).filter((x) => x.status !== 'ok').map((x) => [`${x.surah}:${x.ayah}`, x])),
+  );
 
   /** Lignes de la liste : en-têtes de sourate, versets, et versets manquants à leur place */
   readonly rows = computed(() => {
-    type Row = { kind: 'surah'; surah: number } | { kind: 'verse'; v: VerseSegment; i: number } | { kind: 'missing'; key: string; surah: number; ayah: number };
+    type Row =
+      | { kind: 'surah'; surah: number }
+      | { kind: 'verse'; v: VerseSegment; i: number }
+      | { kind: 'missing'; key: string; surah: number; ayah: number };
     const vs = this.verses();
     const miss = this.missing().map((key) => {
       const [surah, ayah] = key.split(':').map(Number);
@@ -171,16 +202,29 @@ export class HomePage implements OnDestroy {
   /** État affiché sur la ligne d'un verset (le plus important seulement) */
   rowState(v: VerseSegment): { cls: string; label: string; title: string } | null {
     const item = this.flagged().get(`${v.surah}:${v.ayah}`);
-    if (item) return { cls: item.status === 'error' ? 'danger' : 'warn', label: this.t(item.status === 'error' ? 'row.fix' : 'row.listen'), title: this.issueText(item) };
-    if (this.job()?.fixed?.includes(`${v.surah}:${v.ayah}`)) return { cls: 'ok', label: this.t('verify.fixedBadge'), title: this.t('verify.fixed', { n: 1 }) };
+    if (item)
+      return {
+        cls: item.status === 'error' ? 'danger' : 'warn',
+        label: this.t(item.status === 'error' ? 'row.fix' : 'row.listen'),
+        title: this.issueText(item),
+      };
+    if (this.job()?.fixed?.includes(`${v.surah}:${v.ayah}`))
+      return { cls: 'ok', label: this.t('verify.fixedBadge'), title: this.t('verify.fixed', { n: 1 }) };
     if (v.check) return { cls: 'warn', label: this.t('verse.check'), title: this.methodLabel(v) };
     if (v.manual) return { cls: 'accent', label: this.t('verse.manual'), title: this.t('verse.manualHelp') };
-    if (v.confidence < 0.5) return { cls: 'warn', label: this.t('row.low'), title: this.t('verse.recognized', { p: (v.confidence * 100).toFixed(0) }) };
+    if (v.confidence < 0.5)
+      return {
+        cls: 'warn',
+        label: this.t('row.low'),
+        title: this.t('verse.recognized', { p: (v.confidence * 100).toFixed(0) }),
+      };
     return null;
   }
 
   /** Sourates du fichier, pour l'en-tête */
-  readonly surahsLabel = computed(() => [...new Set(this.verses().map((v) => v.surah))].map((n) => this.s.surahName(n)).join(', '));
+  readonly surahsLabel = computed(() =>
+    [...new Set(this.verses().map((v) => v.surah))].map((n) => this.s.surahName(n)).join(', '),
+  );
 
   toggleMenu(name: 'add' | 'list' | 'file' | 'help', e: Event) {
     e.stopPropagation();
@@ -213,7 +257,10 @@ export class HomePage implements OnDestroy {
     const list = this.problems();
     if (!list.length) return;
     const cur = this.selectedVerse();
-    const p = dir > 0 ? (list.find((x) => x.i > cur) ?? list[0]) : ([...list].reverse().find((x) => x.i < cur) ?? list[list.length - 1]);
+    const p =
+      dir > 0
+        ? (list.find((x) => x.i > cur) ?? list[0])
+        : ([...list].reverse().find((x) => x.i < cur) ?? list[list.length - 1]);
     const v = this.verses()[p.i];
     const a = this.audio;
     if (p.at === 'whole' || !a) return this.playVerse(p.i);
@@ -296,7 +343,9 @@ export class HomePage implements OnDestroy {
   }
 
   gotoVerse(item: VerifyItem) {
-    const i = this.verses().findIndex((v) => v.surah === item.surah && (v.ayah === item.ayah || (item.ayah === 1 && v.ayah === 0)));
+    const i = this.verses().findIndex(
+      (v) => v.surah === item.surah && (v.ayah === item.ayah || (item.ayah === 1 && v.ayah === 0)),
+    );
     if (i >= 0) this.playVerse(i);
   }
 
@@ -306,8 +355,10 @@ export class HomePage implements OnDestroy {
     if (p.stage === 'idle') return '';
     const dl = p.download !== undefined && p.download < 1;
     let label: string;
-    if (dl && (p.stage === 'model' || p.stage === 'verify')) label = this.t('stage.modelDl', { p: Math.round(p.download! * 100) });
-    else if (dl && (p.stage === 'ctc' || p.stage === 'words')) label = this.t('stage.ctcDl', { p: Math.round(p.download! * 100) });
+    if (dl && (p.stage === 'model' || p.stage === 'verify'))
+      label = this.t('stage.modelDl', { p: Math.round(p.download! * 100) });
+    else if (dl && (p.stage === 'ctc' || p.stage === 'words'))
+      label = this.t('stage.ctcDl', { p: Math.round(p.download! * 100) });
     else label = this.t(`stage.${p.stage}` as Key);
     if (p.count) label += ` ${p.count[0]}/${p.count[1]}`;
     if (p.eta && p.eta > 3) label += ` · ${this.t('stage.eta', { t: this.i18n.duration(p.eta) })}`;
@@ -434,6 +485,36 @@ export class HomePage implements OnDestroy {
 
   select(j: FileJob) {
     this.s.selectedId.set(j.id);
+    void this.s.checkFile(j.id);
+  }
+
+  /** Nature d'une erreur, d'après le message brut (ffmpeg, système, moteur) */
+  private errorKind(e?: string): 'missing' | 'unreadable' | 'noRecitation' | 'other' {
+    if (!e) return 'other';
+    if (e === 'NO_RECITATION') return 'noRecitation';
+    if (/ENOENT|no such file/i.test(e)) return 'missing';
+    if (
+      /Invalid data|Error opening input|could not find codec|moov atom|Invalid argument|ffmpeg|\[(mp3|mov|aac|wav|ogg|matroska|flac)[^\]]*@/i.test(
+        e,
+      )
+    )
+      return 'unreadable';
+    return 'other';
+  }
+
+  /** Première ligne d'un message inconnu, sans chemin ni détail technique trop long */
+  private shortError(e?: string): string {
+    const line = (e ?? '')
+      .split('\n')[0]
+      .replace(/[A-Z]:\\[^\s'"]+|\/(?:[^\s'"/]+\/)+[^\s'"]*/g, '…')
+      .trim();
+    return line.length > 120 ? `${line.slice(0, 117)}…` : line || this.t('status.error');
+  }
+
+  /** Conseil sous le titre d'une erreur */
+  errorHelp(j: FileJob): string {
+    if (j.missing) return this.t('error.missingHelp');
+    return this.t(`error.${this.errorKind(j.error)}Help`);
   }
 
   statusLabel(j: FileJob): string {
@@ -442,13 +523,19 @@ export class HomePage implements OnDestroy {
       case 'idle':
         return this.t('status.idle');
       case 'error':
-        return j.error ?? this.t('status.error');
+        return this.t(`error.${this.errorKind(j.error)}`, { msg: this.shortError(j.error) });
       case 'ready':
       case 'exported': {
         if (j.verifying) return this.progressLabel(j.verifying);
         if (j.words) return this.progressLabel(j.words);
         if (j.status === 'exported') {
-          const parts = [j.exportCount ? this.t('status.exported', { n: j.exportCount }) : j.wordFiles ? this.t('status.exportedWords', { n: j.wordFiles }) : this.t('status.exportedTimings')];
+          const parts = [
+            j.exportCount
+              ? this.t('status.exported', { n: j.exportCount })
+              : j.wordFiles
+                ? this.t('status.exportedWords', { n: j.wordFiles })
+                : this.t('status.exportedTimings'),
+          ];
           return parts.join(' · ');
         }
         const surahs = [...new Set(j.verses.map((x) => x.surah))].map((n) => this.s.surahName(n)).join(', ');
@@ -470,10 +557,22 @@ export class HomePage implements OnDestroy {
     const j = this.job();
     if (!j) return;
     this.exportOpen.set(false);
-    await this.s.exportJob(j.id);
+    const failed = await this.s.exportJob(j.id);
+    if (failed) {
+      void this.notify(
+        this.t('toast.exportFail', {
+          msg: this.t(`error.${this.errorKind(failed)}`, { msg: this.shortError(failed) }),
+        }),
+      );
+      return;
+    }
     const after = this.s.jobs().find((x) => x.id === j.id);
     if (after?.status === 'exported')
-      void this.notify(after.exportCount ? this.t('toast.exported', { n: after.exportCount, dir: this.folderName(after.exportDir) }) : this.t('toast.timings', { dir: this.folderName(after.exportDir) }));
+      void this.notify(
+        after.exportCount
+          ? this.t('toast.exported', { n: after.exportCount, dir: this.folderName(after.exportDir) })
+          : this.t('toast.timings', { dir: this.folderName(after.exportDir) }),
+      );
   }
 
   /** Dernier dossier du chemin : un message court, le bouton « Ouvrir le dossier » donne le reste */
@@ -574,7 +673,14 @@ export class HomePage implements OnDestroy {
   selectVerse(i: number, scroll = true) {
     this.selectedVerse.set(i);
     if (scroll) {
-      setTimeout(() => this.listRef()?.nativeElement.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+      setTimeout(() =>
+        this.listRef()
+          ?.nativeElement.querySelector(`[data-i="${i}"]`)
+          ?.scrollIntoView({
+            block: 'nearest',
+            behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          }),
+      );
     }
   }
 
@@ -643,7 +749,15 @@ export class HomePage implements OnDestroy {
     const [surah, ayah] = key.split(':').map(Number);
     const k = surah * 1000 + ayah;
     const vs = this.verses();
-    const fresh = (start: number, end: number): VerseSegment => ({ surah, ayah, start, end, confidence: 0, heard: '', manual: true });
+    const fresh = (start: number, end: number): VerseSegment => ({
+      surah,
+      ayah,
+      start,
+      end,
+      confidence: 0,
+      heard: '',
+      manual: true,
+    });
     let plan: ((list: VerseSegment[]) => number) | null = null;
     const i = vs.findIndex((v) => t > v.start + 0.1 && t < v.end - 0.1);
     if (i >= 0) {

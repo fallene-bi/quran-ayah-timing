@@ -10,93 +10,122 @@
       <div class="side-head">
         <span class="side-title">{{ t('files.title') }}</span>
         @if (counts().total) {
-          <span class="count num">{{ counts().total }}</span>
+        <span class="count num">{{ counts().total }}</span>
         }
         <span class="spacer"></span>
         <div class="menu-anchor">
-          <button class="btn ghost icon sm" (click)="toggleMenu('add', $event)" [attr.aria-label]="t('nav.add')" [title]="t('nav.add')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'add'">
+          <button
+            class="btn ghost icon sm"
+            (click)="toggleMenu('add', $event)"
+            [attr.aria-label]="t('nav.add')"
+            [title]="t('nav.add')"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="menu() === 'add'"
+          >
             <ion-icon name="add-outline"></ion-icon>
           </button>
           @if (menu() === 'add') {
-            <div class="menu end" role="menu" (click)="$event.stopPropagation()">
-              <button role="menuitem" (click)="menu.set(null); addFiles()"><ion-icon name="musical-note-outline"></ion-icon>{{ t('nav.addFiles') }}</button>
-              <button role="menuitem" (click)="menu.set(null); addFolder()"><ion-icon name="folder-outline"></ion-icon>{{ t('nav.addFolder') }}</button>
-            </div>
+          <div class="menu end" role="menu" (click)="$event.stopPropagation()">
+            <button role="menuitem" (click)="menu.set(null); addFiles()">
+              <ion-icon name="musical-note-outline"></ion-icon>{{ t('nav.addFiles') }}
+            </button>
+            <button role="menuitem" (click)="menu.set(null); addFolder()">
+              <ion-icon name="folder-outline"></ion-icon>{{ t('nav.addFolder') }}
+            </button>
+          </div>
           }
         </div>
         @if (counts().total && !s.batch()) {
-          <div class="menu-anchor">
-            <button class="btn ghost icon sm" (click)="toggleMenu('list', $event)" [attr.aria-label]="t('nav.listMenu')" [title]="t('nav.listMenu')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'list'">
-              <ion-icon name="ellipsis-horizontal"></ion-icon>
+        <div class="menu-anchor">
+          <button
+            class="btn ghost icon sm"
+            (click)="toggleMenu('list', $event)"
+            [attr.aria-label]="t('nav.listMenu')"
+            [title]="t('nav.listMenu')"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="menu() === 'list'"
+          >
+            <ion-icon name="ellipsis-horizontal"></ion-icon>
+          </button>
+          @if (menu() === 'list') {
+          <div class="menu end" role="menu" (click)="$event.stopPropagation()">
+            <button role="menuitem" [disabled]="!counts().todo" (click)="menu.set(null); s.analyzeAll()">
+              <ion-icon name="sparkles-outline"></ion-icon>{{ t('top.analyzeAll') }}
             </button>
-            @if (menu() === 'list') {
-              <div class="menu end" role="menu" (click)="$event.stopPropagation()">
-                <button role="menuitem" [disabled]="!counts().todo" (click)="menu.set(null); s.analyzeAll()"><ion-icon name="sparkles-outline"></ion-icon>{{ t('top.analyzeAll') }}</button>
-                <button role="menuitem" (click)="menu.set(null); processAll()">
-                  <ion-icon name="play-forward-outline"></ion-icon>
-                  <span class="mi-text"
-                    >{{ t('top.processAll') }}<small>{{ t('top.processAllHelp') }}</small></span
-                  >
-                </button>
-              </div>
-            }
+            <button role="menuitem" (click)="menu.set(null); processAll()">
+              <ion-icon name="play-forward-outline"></ion-icon>
+              <span class="mi-text">{{ t('top.processAll') }}<small>{{ t('top.processAllHelp') }}</small></span>
+            </button>
           </div>
+          }
+        </div>
         }
       </div>
 
       @if (s.batch(); as b) {
-        <div class="batch" role="status">
-          <div class="batch-line">
-            <ion-spinner name="crescent"></ion-spinner>
-            <span class="batch-text">{{ t('batch.progress', { done: b.done + 1, total: b.total, name: b.current }) }}</span>
-          </div>
-          <ion-progress-bar [value]="b.done / b.total"></ion-progress-bar>
-          <button class="btn sm block" (click)="s.stopProcessing()"><ion-icon name="stop-outline"></ion-icon>{{ t('top.stop') }}</button>
+      <div class="batch" role="status">
+        <div class="batch-line">
+          <ion-spinner name="crescent"></ion-spinner>
+          <span class="batch-text"
+            >{{ t('batch.progress', { done: b.done + 1, total: b.total, name: b.current }) }}</span
+          >
         </div>
+        <ion-progress-bar [value]="b.done / b.total"></ion-progress-bar>
+        <button class="btn sm block" (click)="s.stopProcessing()">
+          <ion-icon name="stop-outline"></ion-icon>{{ t('top.stop') }}
+        </button>
+      </div>
       }
 
       <nav class="files" [attr.aria-label]="t('files.title')">
         @for (j of s.jobs(); track j.id) {
-          <div class="file" [class.active]="j.id === s.selectedId()" [attr.data-status]="j.missing ? 'error' : j.status" (click)="select(j)" (keydown.enter)="select(j)" tabindex="0" role="button">
-            <span class="file-dot" aria-hidden="true">
-              @if (j.words || j.verifying || j.status === 'analyzing' || j.status === 'exporting') {
-                <ion-spinner name="crescent"></ion-spinner>
-              } @else {
-                @switch (j.missing ? 'error' : j.status) {
-                  @case ('ready') { <ion-icon name="checkmark-circle"></ion-icon> }
-                  @case ('exported') { <ion-icon name="checkmark-circle"></ion-icon> }
-                  @case ('error') { <ion-icon name="alert-circle-outline"></ion-icon> }
-                  @case ('queued') { <ion-icon name="time-outline"></ion-icon> }
-                  @default { <ion-icon name="musical-note-outline"></ion-icon> }
-                }
-              }
+        <div
+          class="file"
+          [class.active]="j.id === s.selectedId()"
+          [attr.data-status]="j.missing ? 'error' : j.status"
+          (click)="select(j)"
+          (keydown.enter)="select(j)"
+          tabindex="0"
+          role="button"
+        >
+          <span class="file-dot" aria-hidden="true">
+            @if (j.words || j.verifying || j.status === 'analyzing' || j.status === 'exporting') {
+            <ion-spinner name="crescent"></ion-spinner>
+            } @else { @switch (j.missing ? 'error' : j.status) { @case ('ready') {
+            <ion-icon name="checkmark-circle"></ion-icon> } @case ('exported') {
+            <ion-icon name="checkmark-circle"></ion-icon> } @case ('error') {
+            <ion-icon name="alert-circle-outline"></ion-icon> } @case ('queued') {
+            <ion-icon name="time-outline"></ion-icon> } @default { <ion-icon name="musical-note-outline"></ion-icon> } }
+            }
+          </span>
+          <span class="file-main">
+            <span class="file-name" [title]="j.path"><bdi>{{ j.name }}</bdi></span>
+            <span class="file-status">
+              {{ statusLabel(j) }} @if (fileChecks(j); as c) { @if (c.warn + c.error) {
+              <span class="tag warn">{{ c.warn + c.error }}</span>
+              } }
             </span>
-            <span class="file-main">
-              <span class="file-name" [title]="j.path"><bdi>{{ j.name }}</bdi></span>
-              <span class="file-status">
-                {{ statusLabel(j) }}
-                @if (fileChecks(j); as c) {
-                  @if (c.warn + c.error) {
-                    <span class="tag warn">{{ c.warn + c.error }}</span>
-                  }
-                }
-              </span>
-              @if (j.status === 'analyzing' || j.status === 'exporting') {
-                <ion-progress-bar [value]="j.progress.value"></ion-progress-bar>
-              } @else if (j.verifying) {
-                <ion-progress-bar [value]="j.verifying.value"></ion-progress-bar>
-              } @else if (j.words) {
-                <ion-progress-bar [value]="j.words.value"></ion-progress-bar>
-              }
-            </span>
-            <button class="file-remove" (click)="$event.stopPropagation(); s.remove(j.id)" [attr.aria-label]="t('files.remove')" [title]="t('files.remove')">
-              <ion-icon name="close-outline"></ion-icon>
-            </button>
-          </div>
+            @if (j.status === 'analyzing' || j.status === 'exporting') {
+            <ion-progress-bar [value]="j.progress.value"></ion-progress-bar>
+            } @else if (j.verifying) {
+            <ion-progress-bar [value]="j.verifying.value"></ion-progress-bar>
+            } @else if (j.words) {
+            <ion-progress-bar [value]="j.words.value"></ion-progress-bar>
+            }
+          </span>
+          <button
+            class="file-remove"
+            (click)="$event.stopPropagation(); s.remove(j.id)"
+            [attr.aria-label]="t('files.remove')"
+            [title]="t('files.remove')"
+          >
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
         } @empty {
-          <div class="files-empty">
-            <p>{{ t('files.none') }}</p>
-          </div>
+        <div class="files-empty">
+          <p>{{ t('files.none') }}</p>
+        </div>
         }
       </nav>
 
@@ -110,293 +139,399 @@
     <!-- ═════════ Espace de travail ═════════ -->
     <main class="main">
       @if (!s.available) {
-        <div class="notice"><ion-icon name="alert-circle-outline"></ion-icon>{{ t('banner.noElectron') }}</div>
-      }
-
-      @if (job(); as j) {
-        <!-- En-tête du fichier -->
-        <header class="file-head">
-          <div class="fh-titles">
-            <h1 [title]="j.path"><bdi>{{ j.name }}</bdi></h1>
-            <div class="fh-meta">
-              @if (j.result) {
-                <span>{{ surahsLabel() }}</span>
-                <span class="sep" aria-hidden="true">·</span>
-                <span>{{ t('file.verses', { n: verses().length }) }}</span>
-                <span class="sep" aria-hidden="true">·</span>
-                <span>{{ t('riwaya.' + s.riwayaOf(j)) }}</span>
-                <span class="sep" aria-hidden="true">·</span>
-                <span class="num">{{ fmtShort(j.result.duration) }}</span>
-              } @else {
-                <span>{{ statusLabel(j) }}</span>
-              }
-            </div>
-          </div>
-
-          <div class="fh-actions">
-            @switch (j.status) {
-              @case ('idle') {
-                <button class="btn primary" [disabled]="j.missing" (click)="s.analyze(j.id)"><ion-icon name="sparkles-outline"></ion-icon>{{ t('action.analyze') }}</button>
-              }
-              @case ('error') {
-                <button class="btn primary" [disabled]="j.missing" (click)="s.analyze(j.id)"><ion-icon name="refresh-outline"></ion-icon>{{ t('action.retry') }}</button>
-              }
-              @case ('queued') {
-                <button class="btn" (click)="s.cancel(j.id)"><ion-icon name="stop-outline"></ion-icon>{{ t('action.cancel') }}</button>
-              }
-              @case ('analyzing') {
-                <button class="btn" (click)="s.cancel(j.id)"><ion-icon name="stop-outline"></ion-icon>{{ t('action.cancel') }}</button>
-              }
-              @default {
-                @if (j.status === 'exporting' || j.verifying) {
-                  <div class="fh-progress" role="status">
-                    <span>{{ progressLabel(j.verifying ?? j.progress) }}</span>
-                    <ion-progress-bar [value]="(j.verifying ?? j.progress).value"></ion-progress-bar>
-                  </div>
-                  @if (j.verifying) {
-                    <button class="btn" (click)="s.cancel(j.id)"><ion-icon name="stop-outline"></ion-icon>{{ t('action.cancel') }}</button>
-                  }
-                } @else {
-                  @if (j.exportDir) {
-                    <button class="btn" (click)="openExportDir()"><ion-icon name="folder-open-outline"></ion-icon>{{ t('action.openDir') }}</button>
-                  }
-                  <button class="btn primary" [disabled]="!j.verses.length || j.missing" (click)="exportOpen.set(true)">
-                    <ion-icon name="download-outline"></ion-icon>{{ t('file.export') }}
-                  </button>
-                }
-              }
-            }
+      <div class="notice"><ion-icon name="alert-circle-outline"></ion-icon>{{ t('banner.noElectron') }}</div>
+      } @if (job(); as j) {
+      <!-- En-tête du fichier -->
+      <header class="file-head">
+        <div class="fh-titles">
+          <h1 [title]="j.path"><bdi>{{ j.name }}</bdi></h1>
+          <div class="fh-meta">
             @if (j.result) {
-              <div class="menu-anchor">
-                <button class="btn icon" (click)="toggleMenu('file', $event)" [attr.aria-label]="t('file.menu')" [title]="t('file.menu')" aria-haspopup="menu">
-                  <ion-icon name="ellipsis-horizontal"></ion-icon>
-                </button>
-                @if (menu() === 'file') {
-                  <div class="menu end" role="menu" (click)="$event.stopPropagation()">
-                    <button role="menuitem" [disabled]="j.status === 'exporting' || !!j.verifying" (click)="menu.set(null); openRedo()"><ion-icon name="refresh-outline"></ion-icon>{{ t('file.reanalyze') }}</button>
-                    <div class="menu-sep"></div>
-                    <button role="menuitem" (click)="menu.set(null); reset()"><ion-icon name="arrow-undo-outline" class="flip-icon"></ion-icon>{{ t('list.reset') }}</button>
-                  </div>
-                }
-              </div>
+            <span>{{ surahsLabel() }}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>{{ t('file.verses', { n: verses().length }) }}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>{{ t('riwaya.' + s.riwayaOf(j)) }}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="num">{{ fmtShort(j.result.duration) }}</span>
+            } @else {
+            <span>{{ statusLabel(j) }}</span>
             }
           </div>
-        </header>
+        </div>
 
-        @if (j.status === 'analyzing' || j.status === 'queued') {
-          <div class="scroll">
-            <!-- Analyse en cours -->
-            <section class="state-card">
-              <ion-spinner name="crescent"></ion-spinner>
-              <h2>{{ progressLabel(j.progress) || t('stage.queued') }}</h2>
-              <div class="state-progress">
-                <ion-progress-bar [value]="j.progress.value"></ion-progress-bar>
-                <span class="num">{{ (j.progress.value * 100).toFixed(0) }} %</span>
-              </div>
-              <p>{{ t('progress.explain') }}</p>
-            </section>
+        <div class="fh-actions">
+          @switch (j.status) { @case ('idle') {} @case ('error') {} @case ('queued') {
+          <button class="btn" (click)="s.cancel(j.id)">
+            <ion-icon name="stop-outline"></ion-icon>{{ t('action.cancel') }}
+          </button>
+          } @case ('analyzing') {
+          <button class="btn" (click)="s.cancel(j.id)">
+            <ion-icon name="stop-outline"></ion-icon>{{ t('action.cancel') }}
+          </button>
+          } @default { @if (j.status === 'exporting' || j.verifying) {
+          <div class="fh-progress" role="status">
+            <span>{{ progressLabel(j.verifying ?? j.progress) }}</span>
+            <ion-progress-bar [value]="(j.verifying ?? j.progress).value"></ion-progress-bar>
           </div>
-        } @else if (j.result) {
-          <div class="editor">
-            <!-- Lecteur -->
-            <section class="player">
-              <app-waveform
-                [peaks]="j.result.peaks"
-                [duration]="j.result.duration"
-                [verses]="j.verses"
-                [selected]="selectedVerse()"
-                [time]="time()"
-                (seek)="seek($event)"
-                (pick)="selectVerse($event)"
-                (boundary)="moveEdge($event.index, $event.edge, $event.time)"
-              ></app-waveform>
-
-              <div class="transport">
-                <div class="tp-buttons">
-                  <button class="btn ghost icon flip" (click)="playVerse(Math.max(0, selectedVerse() - 1))" [attr.aria-label]="t('player.prev')" [title]="t('player.prev')">
-                    <ion-icon name="play-skip-back-outline"></ion-icon>
-                  </button>
-                  <button class="play" (click)="togglePlay()" [attr.aria-label]="playing() ? t('player.pause') : t('player.play')" [title]="playing() ? t('player.pause') : t('player.play')">
-                    <ion-icon [name]="playing() ? 'pause-outline' : 'play-outline'"></ion-icon>
-                  </button>
-                  <button class="btn ghost icon flip" (click)="playVerse(Math.min(verses().length - 1, selectedVerse() + 1))" [attr.aria-label]="t('player.next')" [title]="t('player.next')">
-                    <ion-icon name="play-skip-forward-outline"></ion-icon>
-                  </button>
-                </div>
-                <span class="clock num"
-                  >{{ fmt(time()) }}<span class="muted"> / {{ fmt(j.result.duration) }}</span></span
-                >
-                <span class="spacer"></span>
-                @if (karaoke(); as kv) {
-                  <span class="now">{{ verseLabel(kv) }} · {{ s.surahName(kv.surah) }}</span>
-                }
-                <div class="menu-anchor">
-                  <button class="btn ghost icon sm" (click)="toggleMenu('help', $event)" [attr.aria-label]="t('shortcuts.title')" [title]="t('shortcuts.title')" [attr.aria-expanded]="menu() === 'help'">
-                    <ion-icon name="help-circle-outline"></ion-icon>
-                  </button>
-                  @if (menu() === 'help') {
-                    <div class="menu end up keys-panel" role="dialog" [attr.aria-label]="t('shortcuts.title')" (click)="$event.stopPropagation()">
-                      <h4>{{ t('shortcuts.title') }}</h4>
-                      @for (k of shortcuts(); track $index) {
-                        <div class="key-row">
-                          <span class="key-label">{{ k.label }}</span>
-                          <span class="key-keys"><kbd>{{ k.keys }}</kbd></span>
-                        </div>
-                      }
-                    </div>
-                  }
-                </div>
-              </div>
-
-              @if (karaoke(); as kv) {
-                <div class="stage">
-                  <p class="stage-text arabic" dir="rtl" lang="ar" [class.idle]="activeWord() < 0">
-                    @for (w of karaokeWords(kv); track $index) {
-                      <span class="w" [class.on]="$index === activeWord()" [class.past]="$index < activeWord()" [class.timed]="w.start >= 0" (click)="playWord(w)">{{ w.w }}</span
-                      >{{ ' ' }}
-                    }
-                  </p>
-                  @if (!kv.words) {
-                    <p class="stage-hint">
-                      @if (j.words) {
-                        {{ t('karaoke.computing') }}
-                      } @else {
-                        {{ t('karaoke.missing') }} <button class="link" (click)="computeWords()">{{ t('karaoke.compute') }}</button>
-                      }
-                    </p>
-                  }
-                </div>
-              }
-            </section>
-
-            <!-- Versets -->
-            <section class="verses-panel">
-              <div class="list-bar">
-                <h2>{{ t('list.toolbar') }}</h2>
-                <span class="count num">{{ verses().length }}</span>
-                @if (problems().length) {
-                  <button class="btn warn sm" (click)="nextProblem()" [title]="t('list.problemsHelp')">
-                    <ion-icon name="play-forward-outline" class="flip-icon"></ion-icon>
-                    {{ problemRank() ? t('list.problemAt', { k: problemRank(), n: problems().length }) : t('list.problems', { n: problems().length }) }}
-                    <kbd>N</kbd>
-                  </button>
-                } @else if (verses().length && !missing().length) {
-                  <span class="tag ok"><ion-icon name="checkmark-outline"></ion-icon>{{ t('list.allGood') }}</span>
-                }
-                @if (missing().length) {
-                  <span class="tag warn">{{ t('file.notFound', { n: missing().length }) }}</span>
-                  <button class="link sm" (click)="setAbsent(missing(), true)">{{ t('missing.allAbsent') }}</button>
-                }
-                @if (j.absent?.length) {
-                  <span class="absent-note"
-                    ><ion-icon name="eye-off-outline"></ion-icon>{{ t('missing.absentCount', { n: j.absent!.length }) }}
-                    <button class="link sm" (click)="clearAbsent()">{{ t('missing.undoAbsent') }}</button></span
-                  >
-                }
-                <span class="spacer"></span>
-                <button class="btn ghost icon sm flip" [disabled]="!s.canUndo(j.id)" (click)="undo()" [attr.aria-label]="t('list.undo')" [title]="t('list.undo')">
-                  <ion-icon name="arrow-undo-outline"></ion-icon>
-                </button>
-                <button class="btn ghost icon sm flip" [disabled]="!s.canRedo(j.id)" (click)="redoEdit()" [attr.aria-label]="t('list.redo')" [title]="t('list.redo')">
-                  <ion-icon name="arrow-redo-outline"></ion-icon>
-                </button>
-              </div>
-
-              <div class="thead" aria-hidden="true">
-                <span></span>
-                <span class="c-n">{{ t('col.n') }}</span>
-                <span class="c-t">{{ t('col.start') }}</span>
-                <span class="c-t">{{ t('col.end') }}</span>
-                <span class="c-d">{{ t('col.dur') }}</span>
-                <span class="c-s">{{ t('col.state') }}</span>
-                <span class="c-x">{{ t('col.text') }}</span>
-                <span></span>
-              </div>
-              <div class="table" role="list" #verseList>
-                @for (r of rows(); track r.kind === 'verse' ? 'v' + r.v.surah * 1000 + r.v.ayah : r.kind === 'missing' ? 'm' + r.key : 's' + r.surah) {
-                  @switch (r.kind) {
-                    @case ('surah') {
-                      <div class="surah-row" role="presentation">
-                        <span class="surah-n num">{{ r.surah }}</span>
-                        <span class="surah-name">{{ s.surahName(r.surah) }}</span>
-                        <span class="surah-ar arabic" lang="ar">{{ s.surahs()[r.surah - 1]?.name }}</span>
-                      </div>
-                    }
-                    @case ('missing') {
-                      <div class="row missing" role="listitem">
-                        <span class="r-play"><ion-icon name="alert-circle-outline"></ion-icon></span>
-                        <span class="r-ref num">{{ r.ayah }}</span>
-                        <span class="r-missing">{{ t('missing.row') }}</span>
-                        <span class="r-missing-actions">
-                          <button class="btn sm subtle" (click)="place(r.key)" [title]="t('missing.placeHelp', { key: r.key })">{{ t('missing.placeHelpShort') }}</button>
-                          <button class="btn sm ghost" (click)="setAbsent(r.key, true)" [title]="t('missing.absentHelp')">{{ t('missing.absent') }}</button>
-                        </span>
-                      </div>
-                    }
-                    @case ('verse') {
-                      @let v = r.v;
-                      @let i = r.i;
-                      @let st = rowState(v);
-                      <div class="row" role="listitem" [class.active]="i === selectedVerse()" [attr.data-i]="i" (click)="selectVerse(i, false)" (dblclick)="playVerse(i)">
-                        <button class="r-play" (click)="playVerse(i, $event)" [attr.aria-label]="t('verse.play')" [title]="t('verse.play')">
-                          <ion-icon [name]="playing() && i === selectedVerse() ? 'pause-outline' : 'play-outline'"></ion-icon>
-                        </button>
-                        <span class="r-ref num" [title]="t('verse.recognized', { p: (v.confidence * 100).toFixed(0) })">{{ v.ayah === 0 ? 'ب' : v.ayah }}</span>
-                        <span class="r-time">
-                          <button class="nudge" (click)="nudge(i, 'start', -0.1, $event)" [title]="t('verse.startMinus')" [attr.aria-label]="t('verse.startMinus')">−</button>
-                          <button class="t num" (click)="edgeToPlayhead(i, 'start', $event)" [title]="t('verse.startHere')">{{ fmt(v.start) }}</button>
-                          <button class="nudge" (click)="nudge(i, 'start', 0.1, $event)" [title]="t('verse.startPlus')" [attr.aria-label]="t('verse.startPlus')">+</button>
-                        </span>
-                        <span class="r-time">
-                          <button class="nudge" (click)="nudge(i, 'end', -0.1, $event)" [title]="t('verse.endMinus')" [attr.aria-label]="t('verse.endMinus')">−</button>
-                          <button class="t num" (click)="edgeToPlayhead(i, 'end', $event)" [title]="t('verse.endHere')">{{ fmt(v.end) }}</button>
-                          <button class="nudge" (click)="nudge(i, 'end', 0.1, $event)" [title]="t('verse.endPlus')" [attr.aria-label]="t('verse.endPlus')">+</button>
-                        </span>
-                        <span class="r-dur num">{{ (v.end - v.start).toFixed(1) }} s</span>
-                        <span class="r-state">
-                          @if (st) {
-                            <span [class]="'tag ' + st.cls" [title]="st.title">{{ st.label }}</span>
-                          }
-                        </span>
-                        <span class="r-text arabic" dir="rtl" lang="ar" [title]="v.heard ? t('verse.heard', { t: v.heard }) : ''">{{ text(v) }}</span>
-                        <button class="r-del" (click)="removeVerse(i, $event)" [attr.aria-label]="t('verse.remove')" [title]="t('verse.remove')">
-                          <ion-icon name="trash-outline"></ion-icon>
-                        </button>
-                      </div>
-                    }
-                  }
-                }
-              </div>
-            </section>
-          </div>
-        } @else if (j.status === 'idle' || j.status === 'error') {
-          <div class="scroll">
-            <!-- Prêt à analyser -->
-            <section class="state-card">
-              <div class="state-icon"><ion-icon [name]="j.status === 'error' ? 'alert-circle-outline' : 'sparkles-outline'"></ion-icon></div>
-              <h2>{{ j.status === 'error' ? statusLabel(j) : t('idle.title') }}</h2>
-              <p>{{ t('idle.text') }}</p>
-              <button class="btn primary lg" [disabled]="j.missing" (click)="s.analyze(j.id)">
-                <ion-icon [name]="j.status === 'error' ? 'refresh-outline' : 'sparkles-outline'"></ion-icon>{{ j.status === 'error' ? t('action.retry') : t('action.analyze') }}
+          @if (j.verifying) {
+          <button class="btn" (click)="s.cancel(j.id)">
+            <ion-icon name="stop-outline"></ion-icon>{{ t('action.cancel') }}
+          </button>
+          } } @else { @if (j.exportDir) {
+          <button class="btn" (click)="openExportDir()">
+            <ion-icon name="folder-open-outline"></ion-icon>{{ t('action.openDir') }}
+          </button>
+          }
+          <button class="btn primary" [disabled]="!j.verses.length || j.missing" (click)="exportOpen.set(true)">
+            <ion-icon name="download-outline"></ion-icon>{{ t('file.export') }}
+          </button>
+          } } } @if (j.result) {
+          <div class="menu-anchor">
+            <button
+              class="btn icon"
+              (click)="toggleMenu('file', $event)"
+              [attr.aria-label]="t('file.menu')"
+              [title]="t('file.menu')"
+              aria-haspopup="menu"
+            >
+              <ion-icon name="ellipsis-horizontal"></ion-icon>
+            </button>
+            @if (menu() === 'file') {
+            <div class="menu end" role="menu" (click)="$event.stopPropagation()">
+              <button
+                role="menuitem"
+                [disabled]="j.status === 'exporting' || !!j.verifying"
+                (click)="menu.set(null); openRedo()"
+              >
+                <ion-icon name="refresh-outline"></ion-icon>{{ t('file.reanalyze') }}
               </button>
-              <p class="fine">{{ t('how.note') }}</p>
-            </section>
-          </div>
-        }
-      } @else {
-        <!-- Accueil -->
-        <section class="welcome">
-          <div class="drop">
-            <span class="drop-icon"><ion-icon name="cloud-upload-outline"></ion-icon></span>
-            <strong>{{ t('empty.title') }}</strong>
-            <span>{{ t('empty.text') }}</span>
-            <div class="welcome-actions">
-              <button class="btn primary lg" (click)="addFiles()"><ion-icon name="musical-note-outline"></ion-icon>{{ t('empty.pick') }}</button>
-              <button class="btn lg" (click)="addFolder()"><ion-icon name="folder-outline"></ion-icon>{{ t('top.addFolder') }}</button>
+              <div class="menu-sep"></div>
+              <button role="menuitem" (click)="menu.set(null); reset()">
+                <ion-icon name="arrow-undo-outline" class="flip-icon"></ion-icon>{{ t('list.reset') }}
+              </button>
             </div>
-            <span class="drop-formats">{{ t('empty.dragHint') }}</span>
+            }
+          </div>
+          }
+        </div>
+      </header>
+
+      @if (j.status === 'analyzing' || j.status === 'queued') {
+      <div class="scroll">
+        <!-- Analyse en cours -->
+        <section class="state-card">
+          <ion-spinner name="crescent"></ion-spinner>
+          <h2>{{ progressLabel(j.progress) || t('stage.queued') }}</h2>
+          <div class="state-progress">
+            <ion-progress-bar [value]="j.progress.value"></ion-progress-bar>
+            <span class="num">{{ (j.progress.value * 100).toFixed(0) }} %</span>
+          </div>
+          <p>{{ t('progress.explain') }}</p>
+        </section>
+      </div>
+      } @else if (j.result) {
+      <div class="editor">
+        <!-- Lecteur -->
+        <section class="player">
+          <app-waveform
+            [peaks]="j.result.peaks"
+            [duration]="j.result.duration"
+            [verses]="j.verses"
+            [selected]="selectedVerse()"
+            [time]="time()"
+            (seek)="seek($event)"
+            (pick)="selectVerse($event)"
+            (boundary)="moveEdge($event.index, $event.edge, $event.time)"
+          ></app-waveform>
+
+          <div class="transport">
+            <div class="tp-buttons">
+              <button
+                class="btn ghost icon flip"
+                (click)="playVerse(Math.max(0, selectedVerse() - 1))"
+                [attr.aria-label]="t('player.prev')"
+                [title]="t('player.prev')"
+              >
+                <ion-icon name="play-skip-back-outline"></ion-icon>
+              </button>
+              <button
+                class="play"
+                (click)="togglePlay()"
+                [attr.aria-label]="playing() ? t('player.pause') : t('player.play')"
+                [title]="playing() ? t('player.pause') : t('player.play')"
+              >
+                <ion-icon [name]="playing() ? 'pause-outline' : 'play-outline'"></ion-icon>
+              </button>
+              <button
+                class="btn ghost icon flip"
+                (click)="playVerse(Math.min(verses().length - 1, selectedVerse() + 1))"
+                [attr.aria-label]="t('player.next')"
+                [title]="t('player.next')"
+              >
+                <ion-icon name="play-skip-forward-outline"></ion-icon>
+              </button>
+            </div>
+            <span class="clock num">{{ fmt(time()) }}<span class="muted"> / {{ fmt(j.result.duration) }}</span></span>
+            <span class="spacer"></span>
+            @if (karaoke(); as kv) {
+            <span class="now">{{ verseLabel(kv) }} · {{ s.surahName(kv.surah) }}</span>
+            }
+            <div class="menu-anchor">
+              <button
+                class="btn ghost icon sm"
+                (click)="toggleMenu('help', $event)"
+                [attr.aria-label]="t('shortcuts.title')"
+                [title]="t('shortcuts.title')"
+                [attr.aria-expanded]="menu() === 'help'"
+              >
+                <ion-icon name="help-circle-outline"></ion-icon>
+              </button>
+              @if (menu() === 'help') {
+              <div
+                class="menu end up keys-panel"
+                role="dialog"
+                [attr.aria-label]="t('shortcuts.title')"
+                (click)="$event.stopPropagation()"
+              >
+                <h4>{{ t('shortcuts.title') }}</h4>
+                @for (k of shortcuts(); track $index) {
+                <div class="key-row">
+                  <span class="key-label">{{ k.label }}</span>
+                  <span class="key-keys"><kbd>{{ k.keys }}</kbd></span>
+                </div>
+                }
+              </div>
+              }
+            </div>
+          </div>
+
+          @if (karaoke(); as kv) {
+          <div class="stage">
+            <p class="stage-text arabic" dir="rtl" lang="ar" [class.idle]="activeWord() < 0">
+              @for (w of karaokeWords(kv); track $index) {
+              <span
+                class="w"
+                [class.on]="$index === activeWord()"
+                [class.past]="$index < activeWord()"
+                [class.timed]="w.start >= 0"
+                (click)="playWord(w)"
+                >{{ w.w }}</span
+              >{{ ' ' }} }
+            </p>
+            @if (!kv.words) {
+            <p class="stage-hint">
+              @if (j.words) { {{ t('karaoke.computing') }} } @else { {{ t('karaoke.missing') }}
+              <button class="link" (click)="computeWords()">{{ t('karaoke.compute') }}</button>
+              }
+            </p>
+            }
+          </div>
+          }
+        </section>
+
+        <!-- Versets -->
+        <section class="verses-panel">
+          <div class="list-bar">
+            <h2>{{ t('list.toolbar') }}</h2>
+            <span class="count num">{{ verses().length }}</span>
+            @if (problems().length) {
+            <button class="btn warn sm" (click)="nextProblem()" [title]="t('list.problemsHelp')">
+              <ion-icon name="play-forward-outline" class="flip-icon"></ion-icon>
+              {{ problemRank() ? t('list.problemAt', { k: problemRank(), n: problems().length }) : t('list.problems', {
+              n: problems().length }) }}
+              <kbd>N</kbd>
+            </button>
+            } @else if (verses().length && !missing().length) {
+            <span class="tag ok"><ion-icon name="checkmark-outline"></ion-icon>{{ t('list.allGood') }}</span>
+            } @if (missing().length) {
+            <span class="tag warn">{{ t('file.notFound', { n: missing().length }) }}</span>
+            <button class="link sm" (click)="setAbsent(missing(), true)">{{ t('missing.allAbsent') }}</button>
+            } @if (j.absent?.length) {
+            <span class="absent-note"
+              ><ion-icon name="eye-off-outline"></ion-icon>{{ t('missing.absentCount', { n: j.absent!.length }) }}
+              <button class="link sm" (click)="clearAbsent()">{{ t('missing.undoAbsent') }}</button></span
+            >
+            }
+            <span class="spacer"></span>
+            <button
+              class="btn ghost icon sm flip"
+              [disabled]="!s.canUndo(j.id)"
+              (click)="undo()"
+              [attr.aria-label]="t('list.undo')"
+              [title]="t('list.undo')"
+            >
+              <ion-icon name="arrow-undo-outline"></ion-icon>
+            </button>
+            <button
+              class="btn ghost icon sm flip"
+              [disabled]="!s.canRedo(j.id)"
+              (click)="redoEdit()"
+              [attr.aria-label]="t('list.redo')"
+              [title]="t('list.redo')"
+            >
+              <ion-icon name="arrow-redo-outline"></ion-icon>
+            </button>
+          </div>
+
+          <div class="thead" aria-hidden="true">
+            <span></span>
+            <span class="c-n">{{ t('col.n') }}</span>
+            <span class="c-t">{{ t('col.start') }}</span>
+            <span class="c-t">{{ t('col.end') }}</span>
+            <span class="c-d">{{ t('col.dur') }}</span>
+            <span class="c-s">{{ t('col.state') }}</span>
+            <span class="c-x">{{ t('col.text') }}</span>
+            <span></span>
+          </div>
+          <div class="table" role="list" #verseList>
+            @for (r of rows(); track r.kind === 'verse' ? 'v' + r.v.surah * 1000 + r.v.ayah : r.kind === 'missing' ? 'm'
+            + r.key : 's' + r.surah) { @switch (r.kind) { @case ('surah') {
+            <div class="surah-row" role="presentation">
+              <span class="surah-n num">{{ r.surah }}</span>
+              <span class="surah-name">{{ s.surahName(r.surah) }}</span>
+              <span class="surah-ar arabic" lang="ar">{{ s.surahs()[r.surah - 1]?.name }}</span>
+            </div>
+            } @case ('missing') {
+            <div class="row missing" role="listitem">
+              <span class="r-play"><ion-icon name="alert-circle-outline"></ion-icon></span>
+              <span class="r-ref num">{{ r.ayah }}</span>
+              <span class="r-missing">{{ t('missing.row') }}</span>
+              <span class="r-missing-actions">
+                <button class="btn sm subtle" (click)="place(r.key)" [title]="t('missing.placeHelp', { key: r.key })">
+                  {{ t('missing.placeHelpShort') }}
+                </button>
+                <button class="btn sm ghost" (click)="setAbsent(r.key, true)" [title]="t('missing.absentHelp')">
+                  {{ t('missing.absent') }}
+                </button>
+              </span>
+            </div>
+            } @case ('verse') { @let v = r.v; @let i = r.i; @let st = rowState(v);
+            <div
+              class="row"
+              role="listitem"
+              [class.active]="i === selectedVerse()"
+              [attr.data-i]="i"
+              (click)="selectVerse(i, false)"
+              (dblclick)="playVerse(i)"
+            >
+              <button
+                class="r-play"
+                (click)="playVerse(i, $event)"
+                [attr.aria-label]="t('verse.play')"
+                [title]="t('verse.play')"
+              >
+                <ion-icon [name]="playing() && i === selectedVerse() ? 'pause-outline' : 'play-outline'"></ion-icon>
+              </button>
+              <span class="r-ref num" [title]="t('verse.recognized', { p: (v.confidence * 100).toFixed(0) })"
+                >{{ v.ayah === 0 ? 'ب' : v.ayah }}</span
+              >
+              <span class="r-time">
+                <button
+                  class="nudge"
+                  (click)="nudge(i, 'start', -0.1, $event)"
+                  [title]="t('verse.startMinus')"
+                  [attr.aria-label]="t('verse.startMinus')"
+                >
+                  −
+                </button>
+                <button class="t num" (click)="edgeToPlayhead(i, 'start', $event)" [title]="t('verse.startHere')">
+                  {{ fmt(v.start) }}
+                </button>
+                <button
+                  class="nudge"
+                  (click)="nudge(i, 'start', 0.1, $event)"
+                  [title]="t('verse.startPlus')"
+                  [attr.aria-label]="t('verse.startPlus')"
+                >
+                  +
+                </button>
+              </span>
+              <span class="r-time">
+                <button
+                  class="nudge"
+                  (click)="nudge(i, 'end', -0.1, $event)"
+                  [title]="t('verse.endMinus')"
+                  [attr.aria-label]="t('verse.endMinus')"
+                >
+                  −
+                </button>
+                <button class="t num" (click)="edgeToPlayhead(i, 'end', $event)" [title]="t('verse.endHere')">
+                  {{ fmt(v.end) }}
+                </button>
+                <button
+                  class="nudge"
+                  (click)="nudge(i, 'end', 0.1, $event)"
+                  [title]="t('verse.endPlus')"
+                  [attr.aria-label]="t('verse.endPlus')"
+                >
+                  +
+                </button>
+              </span>
+              <span class="r-dur num">{{ (v.end - v.start).toFixed(1) }} s</span>
+              <span class="r-state">
+                @if (st) {
+                <span [class]="'tag ' + st.cls" [title]="st.title">{{ st.label }}</span>
+                }
+              </span>
+              <span class="r-text arabic" dir="rtl" lang="ar" [title]="v.heard ? t('verse.heard', { t: v.heard }) : ''"
+                >{{ text(v) }}</span
+              >
+              <button
+                class="r-del"
+                (click)="removeVerse(i, $event)"
+                [attr.aria-label]="t('verse.remove')"
+                [title]="t('verse.remove')"
+              >
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
+            } } }
           </div>
         </section>
+      </div>
+      } @else if (j.status === 'idle' || j.status === 'error') {
+      <div class="scroll">
+        <!-- Prêt à analyser -->
+        <section class="state-card">
+          @let problem = j.missing || j.status === 'error';
+          <div class="state-icon" [class.bad]="problem">
+            <ion-icon [name]="problem ? 'alert-circle-outline' : 'sparkles-outline'"></ion-icon>
+          </div>
+          <h2>{{ problem ? statusLabel(j) : t('idle.title') }}</h2>
+          <p>{{ problem ? errorHelp(j) : t('idle.text') }}</p>
+          @if (j.missing) {
+          <button class="btn lg" (click)="s.remove(j.id)">
+            <ion-icon name="trash-outline"></ion-icon>{{ t('action.removeFile') }}
+          </button>
+          } @else {
+          <button class="btn primary lg" (click)="s.analyze(j.id)">
+            <ion-icon [name]="problem ? 'refresh-outline' : 'sparkles-outline'"></ion-icon>{{ problem ?
+            t('action.retry') : t('action.analyze') }}
+          </button>
+          } @if (!problem) {
+          <p class="fine">{{ t('how.note') }}</p>
+          }
+        </section>
+      </div>
+      } } @else {
+      <!-- Accueil -->
+      <section class="welcome">
+        <div class="drop">
+          <span class="drop-icon"><ion-icon name="cloud-upload-outline"></ion-icon></span>
+          <strong>{{ t('empty.title') }}</strong>
+          <span>{{ t('empty.text') }}</span>
+          <div class="welcome-actions">
+            <button class="btn primary lg" (click)="addFiles()">
+              <ion-icon name="musical-note-outline"></ion-icon>{{ t('empty.pick') }}
+            </button>
+            <button class="btn lg" (click)="addFolder()">
+              <ion-icon name="folder-outline"></ion-icon>{{ t('top.addFolder') }}
+            </button>
+          </div>
+          <span class="drop-formats">{{ t('empty.dragHint') }}</span>
+        </div>
+      </section>
       }
     </main>
 
@@ -408,117 +543,180 @@
   <!-- ═════════ Exporter ═════════ -->
   <ion-modal [isOpen]="exportOpen()" (didDismiss)="exportOpen.set(false)" class="dialog">
     <ng-template>
-      @if (job(); as j) {
-        @let ex = s.settings().export;
-        <div class="dlg" [attr.dir]="i18n.dir()">
-          <header>
-            <div class="titles">
-              <h2>{{ t('file.export') }}</h2>
-              <p>{{ t('export.subtitle', { n: j.verses.length, file: j.name }) }}</p>
-            </div>
-            <button class="btn ghost icon" (click)="exportOpen.set(false)" [attr.aria-label]="t('common.close')"><ion-icon name="close-outline"></ion-icon></button>
-          </header>
-          <div class="dlg-body">
-            <section class="dlg-section">
-              <h3>{{ t('export.unit') }}</h3>
-              <div class="segmented block" role="radiogroup" [attr.aria-label]="t('export.unit')">
-                <button role="radio" [attr.aria-checked]="ex.unit === 'verse'" [class.on]="ex.unit === 'verse'" (click)="setUnit('verse')">{{ t('export.unitVerse') }}</button>
-                <button role="radio" [attr.aria-checked]="ex.unit === 'word'" [class.on]="ex.unit === 'word'" (click)="setUnit('word')">{{ t('export.unitWord') }}</button>
-              </div>
-              <p class="hint">{{ ex.unit === 'word' ? t('export.unitWordHelp') : t('export.unitVerseHelp') }}</p>
-            </section>
-
-            <section class="dlg-section">
-              <h3>{{ t('export.sectionAudio') }}</h3>
-                <div class="grid-2">
-                  <div class="field">
-                    <label for="fmt">{{ t('settings.format') }}</label>
-                    <select id="fmt" class="select" [value]="ex.format" (change)="s.updateExport({ format: $any($event.target).value })">
-                      <option value="mp3">MP3</option>
-                      <option value="m4a">M4A (AAC)</option>
-                      <option value="ogg">OGG (Opus)</option>
-                      <option value="wav">{{ t('settings.wav') }}</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="br">{{ t('settings.bitrate') }}</label>
-                    <select id="br" class="select" [disabled]="ex.format === 'wav'" [value]="ex.bitrate" (change)="s.updateExport({ bitrate: +$any($event.target).value })">
-                      @for (b of [64, 96, 128, 192, 256]; track b) {
-                        <option [value]="b" [selected]="b === ex.bitrate">{{ b }} kb/s</option>
-                      }
-                    </select>
-                  </div>
-                </div>
-                <button class="switch-row" role="switch" [attr.aria-checked]="ex.loudness" (click)="s.updateExport({ loudness: !ex.loudness })">
-                  <span class="switch-text"
-                    ><strong>{{ t('export.loudness') }}</strong><span>{{ t('export.loudnessHelp') }}</span></span
-                  ><span class="switch"></span>
-                </button>
-                <button class="switch-row" role="switch" [disabled]="ex.unit === 'word'" [attr.aria-checked]="ex.trim && ex.unit !== 'word'" (click)="s.updateExport({ trim: !ex.trim })">
-                  <span class="switch-text"
-                    ><strong>{{ t('export.trim') }}</strong><span>{{ t('export.trimHelp') }}</span></span
-                  ><span class="switch"></span>
-                </button>
-            </section>
-
-              <section class="dlg-section">
-                <h3>{{ t('export.sectionNames') }}</h3>
-                <div class="grid-2">
-                  <div class="field">
-                    <label for="pat">{{ t('settings.pattern') }}</label>
-                    <select id="pat" class="select" (change)="s.updateExport({ pattern: $any($event.target).value })">
-                      <option value="{sss}{aaa}" [selected]="ex.pattern === '{sss}{aaa}'">001001 (EveryAyah)</option>
-                      <option value="{sss}_{aaa}" [selected]="ex.pattern === '{sss}_{aaa}'">001_001</option>
-                      <option value="{s}-{a}" [selected]="ex.pattern === '{s}-{a}'">1-1</option>
-                      <option value="{sss} {name} - {aaa}" [selected]="ex.pattern === '{sss} {name} - {aaa}'">001 Al-Faatiha - 001</option>
-                      <option value="{file} - {sss}{aaa}" [selected]="ex.pattern === '{file} - {sss}{aaa}'">{{ t('settings.patternFile') }}</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="bas">{{ t('settings.basmala') }}</label>
-                    <select id="bas" class="select" (change)="s.updateExport({ basmala: $any($event.target).value })">
-                      <option value="separate" [selected]="ex.basmala === 'separate'">{{ t('settings.basmalaSeparate') }}</option>
-                      <option value="withFirst" [selected]="ex.basmala === 'withFirst'">{{ t('settings.basmalaWithFirst') }}</option>
-                      <option value="drop" [selected]="ex.basmala === 'drop'">{{ t('settings.basmalaDrop') }}</option>
-                    </select>
-                  </div>
-                </div>
-                <button class="switch-row" role="switch" [attr.aria-checked]="ex.subfolder" (click)="s.updateExport({ subfolder: !ex.subfolder })">
-                  <span class="switch-text"><strong>{{ t('settings.subfolder') }}</strong></span><span class="switch"></span>
-                </button>
-              </section>
-
-              <section class="dlg-section">
-                <h3>{{ t('export.sectionQuality') }}</h3>
-                <button class="switch-row" role="switch" [disabled]="ex.unit === 'word'" [attr.aria-checked]="ex.verify && ex.unit !== 'word'" (click)="s.updateExport({ verify: !ex.verify, autoFix: !ex.verify })">
-                  <span class="switch-text"
-                    ><strong>{{ t('export.verifyFix') }}</strong><span>{{ ex.unit === 'word' ? t('verify.wordUnit') : t('export.verifyFixHelp') }}</span></span
-                  ><span class="switch"></span>
-                </button>
-                <button class="switch-row" role="switch" [attr.aria-checked]="ex.timings.includes('json')" (click)="toggleTiming('json', !ex.timings.includes('json'))">
-                  <span class="switch-text"
-                    ><strong>{{ t('export.timingsJson') }}</strong><span>{{ t('settings.timingsHelp') }}</span></span
-                  ><span class="switch"></span>
-                </button>
-              </section>
-
-            <section class="dlg-section">
-              <h3>{{ t('export.dest') }}</h3>
-              <div class="dest">
-                <ion-icon name="folder-outline"></ion-icon>
-                <span class="dest-path" [title]="ex.outDir">{{ ex.outDir || '—' }}</span>
-                <button class="btn sm" (click)="chooseOutDir()">{{ t('settings.changeDir') }}</button>
-              </div>
-            </section>
+      @if (job(); as j) { @let ex = s.settings().export;
+      <div class="dlg" [attr.dir]="i18n.dir()">
+        <header>
+          <div class="titles">
+            <h2>{{ t('file.export') }}</h2>
+            <p>{{ t('export.subtitle', { n: j.verses.length, file: j.name }) }}</p>
           </div>
-          <footer>
-            <button class="btn" (click)="exportOpen.set(false)">{{ t('common.cancel') }}</button>
-            <button class="btn primary" [disabled]="!j.verses.length || j.missing" (click)="exportCurrent()">
-              <ion-icon name="download-outline"></ion-icon>
-              {{ t('action.export', { n: j.verses.length }) }}
+          <button class="btn ghost icon" (click)="exportOpen.set(false)" [attr.aria-label]="t('common.close')">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </header>
+        <div class="dlg-body">
+          <section class="dlg-section">
+            <h3>{{ t('export.unit') }}</h3>
+            <div class="segmented block" role="radiogroup" [attr.aria-label]="t('export.unit')">
+              <button
+                role="radio"
+                [attr.aria-checked]="ex.unit === 'verse'"
+                [class.on]="ex.unit === 'verse'"
+                (click)="setUnit('verse')"
+              >
+                {{ t('export.unitVerse') }}
+              </button>
+              <button
+                role="radio"
+                [attr.aria-checked]="ex.unit === 'word'"
+                [class.on]="ex.unit === 'word'"
+                (click)="setUnit('word')"
+              >
+                {{ t('export.unitWord') }}
+              </button>
+            </div>
+            <p class="hint">{{ ex.unit === 'word' ? t('export.unitWordHelp') : t('export.unitVerseHelp') }}</p>
+          </section>
+
+          <section class="dlg-section">
+            <h3>{{ t('export.sectionAudio') }}</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="fmt">{{ t('settings.format') }}</label>
+                <select
+                  id="fmt"
+                  class="select"
+                  [value]="ex.format"
+                  (change)="s.updateExport({ format: $any($event.target).value })"
+                >
+                  <option value="mp3">MP3</option>
+                  <option value="m4a">M4A (AAC)</option>
+                  <option value="ogg">OGG (Opus)</option>
+                  <option value="wav">{{ t('settings.wav') }}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="br">{{ t('settings.bitrate') }}</label>
+                <select
+                  id="br"
+                  class="select"
+                  [disabled]="ex.format === 'wav'"
+                  [value]="ex.bitrate"
+                  (change)="s.updateExport({ bitrate: +$any($event.target).value })"
+                >
+                  @for (b of [64, 96, 128, 192, 256]; track b) {
+                  <option [value]="b" [selected]="b === ex.bitrate">{{ b }} kb/s</option>
+                  }
+                </select>
+              </div>
+            </div>
+            <button
+              class="switch-row"
+              role="switch"
+              [attr.aria-checked]="ex.loudness"
+              (click)="s.updateExport({ loudness: !ex.loudness })"
+            >
+              <span class="switch-text"
+                ><strong>{{ t('export.loudness') }}</strong><span>{{ t('export.loudnessHelp') }}</span></span
+              ><span class="switch"></span>
             </button>
-          </footer>
+            <button
+              class="switch-row"
+              role="switch"
+              [disabled]="ex.unit === 'word'"
+              [attr.aria-checked]="ex.trim && ex.unit !== 'word'"
+              (click)="s.updateExport({ trim: !ex.trim })"
+            >
+              <span class="switch-text"
+                ><strong>{{ t('export.trim') }}</strong><span>{{ t('export.trimHelp') }}</span></span
+              ><span class="switch"></span>
+            </button>
+          </section>
+
+          <section class="dlg-section">
+            <h3>{{ t('export.sectionNames') }}</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="pat">{{ t('settings.pattern') }}</label>
+                <select id="pat" class="select" (change)="s.updateExport({ pattern: $any($event.target).value })">
+                  <option value="{sss}{aaa}" [selected]="ex.pattern === '{sss}{aaa}'">001001 (EveryAyah)</option>
+                  <option value="{sss}_{aaa}" [selected]="ex.pattern === '{sss}_{aaa}'">001_001</option>
+                  <option value="{s}-{a}" [selected]="ex.pattern === '{s}-{a}'">1-1</option>
+                  <option value="{sss} {name} - {aaa}" [selected]="ex.pattern === '{sss} {name} - {aaa}'">
+                    001 Al-Faatiha - 001
+                  </option>
+                  <option value="{file} - {sss}{aaa}" [selected]="ex.pattern === '{file} - {sss}{aaa}'">
+                    {{ t('settings.patternFile') }}
+                  </option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="bas">{{ t('settings.basmala') }}</label>
+                <select id="bas" class="select" (change)="s.updateExport({ basmala: $any($event.target).value })">
+                  <option value="separate" [selected]="ex.basmala === 'separate'">
+                    {{ t('settings.basmalaSeparate') }}
+                  </option>
+                  <option value="withFirst" [selected]="ex.basmala === 'withFirst'">
+                    {{ t('settings.basmalaWithFirst') }}
+                  </option>
+                  <option value="drop" [selected]="ex.basmala === 'drop'">{{ t('settings.basmalaDrop') }}</option>
+                </select>
+              </div>
+            </div>
+            <button
+              class="switch-row"
+              role="switch"
+              [attr.aria-checked]="ex.subfolder"
+              (click)="s.updateExport({ subfolder: !ex.subfolder })"
+            >
+              <span class="switch-text"><strong>{{ t('settings.subfolder') }}</strong></span
+              ><span class="switch"></span>
+            </button>
+          </section>
+
+          <section class="dlg-section">
+            <h3>{{ t('export.sectionQuality') }}</h3>
+            <button
+              class="switch-row"
+              role="switch"
+              [disabled]="ex.unit === 'word'"
+              [attr.aria-checked]="ex.verify && ex.unit !== 'word'"
+              (click)="s.updateExport({ verify: !ex.verify, autoFix: !ex.verify })"
+            >
+              <span class="switch-text"
+                ><strong>{{ t('export.verifyFix') }}</strong
+                ><span>{{ ex.unit === 'word' ? t('verify.wordUnit') : t('export.verifyFixHelp') }}</span></span
+              ><span class="switch"></span>
+            </button>
+            <button
+              class="switch-row"
+              role="switch"
+              [attr.aria-checked]="ex.timings.includes('json')"
+              (click)="toggleTiming('json', !ex.timings.includes('json'))"
+            >
+              <span class="switch-text"
+                ><strong>{{ t('export.timingsJson') }}</strong><span>{{ t('settings.timingsHelp') }}</span></span
+              ><span class="switch"></span>
+            </button>
+          </section>
+
+          <section class="dlg-section">
+            <h3>{{ t('export.dest') }}</h3>
+            <div class="dest">
+              <ion-icon name="folder-outline"></ion-icon>
+              <span class="dest-path" [title]="ex.outDir">{{ ex.outDir || '—' }}</span>
+              <button class="btn sm" (click)="chooseOutDir()">{{ t('settings.changeDir') }}</button>
+            </div>
+          </section>
         </div>
+        <footer>
+          <button class="btn" (click)="exportOpen.set(false)">{{ t('common.cancel') }}</button>
+          <button class="btn primary" [disabled]="!j.verses.length || j.missing" (click)="exportCurrent()">
+            <ion-icon name="download-outline"></ion-icon>
+            {{ t('action.export', { n: j.verses.length }) }}
+          </button>
+        </footer>
+      </div>
       }
     </ng-template>
   </ion-modal>
@@ -532,7 +730,9 @@
             <h2>{{ t('redo.title') }}</h2>
             <p>{{ job()?.name }}</p>
           </div>
-          <button class="btn ghost icon" (click)="redoOpen.set(false)" [attr.aria-label]="t('common.close')"><ion-icon name="close-outline"></ion-icon></button>
+          <button class="btn ghost icon" (click)="redoOpen.set(false)" [attr.aria-label]="t('common.close')">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
         </header>
         <div class="dlg-body">
           <div class="stack">
@@ -540,7 +740,7 @@
               <label for="rw">{{ t('riwaya.label') }}</label>
               <select id="rw" class="select" (change)="s.updateAnalyze({ riwaya: $any($event.target).value })">
                 @for (r of riwayat; track r) {
-                  <option [value]="r" [selected]="s.settings().analyze.riwaya === r">{{ t('riwaya.' + r) }}</option>
+                <option [value]="r" [selected]="s.settings().analyze.riwaya === r">{{ t('riwaya.' + r) }}</option>
                 }
               </select>
               <span class="help">{{ t('riwaya.help') }}</span>
@@ -551,18 +751,22 @@
                 <select id="rs" class="select" (change)="redoSurah.set(+$any($event.target).value); redoAyah.set(1)">
                   <option [value]="0" [selected]="redoSurah() === 0">{{ t('redo.auto') }}</option>
                   @for (m of s.surahs(); track m.n) {
-                    <option [value]="m.n" [selected]="redoSurah() === m.n">{{ m.n }}. {{ m.en }}</option>
+                  <option [value]="m.n" [selected]="redoSurah() === m.n">{{ m.n }}. {{ m.en }}</option>
                   }
                 </select>
               </div>
               <div class="field">
                 <label for="ra">{{ t('redo.from') }}</label>
-                <select id="ra" class="select" [disabled]="!redoSurah()" (change)="redoAyah.set(+$any($event.target).value)">
+                <select
+                  id="ra"
+                  class="select"
+                  [disabled]="!redoSurah()"
+                  (change)="redoAyah.set(+$any($event.target).value)"
+                >
                   @if (!redoSurah()) {
-                    <option>—</option>
-                  }
-                  @for (a of ayahOptions(); track a) {
-                    <option [value]="a" [selected]="redoAyah() === a">{{ a }}</option>
+                  <option>—</option>
+                  } @for (a of ayahOptions(); track a) {
+                  <option [value]="a" [selected]="redoAyah() === a">{{ a }}</option>
                   }
                 </select>
               </div>
@@ -572,7 +776,9 @@
         </div>
         <footer>
           <button class="btn" (click)="redoOpen.set(false)">{{ t('common.cancel') }}</button>
-          <button class="btn primary" (click)="runRedo()"><ion-icon name="refresh-outline"></ion-icon>{{ t('redo.go') }}</button>
+          <button class="btn primary" (click)="runRedo()">
+            <ion-icon name="refresh-outline"></ion-icon>{{ t('redo.go') }}
+          </button>
         </footer>
       </div>
     </ng-template>
@@ -587,7 +793,9 @@
           <div class="titles">
             <h2>{{ t('settings.title') }}</h2>
           </div>
-          <button class="btn ghost icon" (click)="settingsOpen.set(false)" [attr.aria-label]="t('settings.close')"><ion-icon name="close-outline"></ion-icon></button>
+          <button class="btn ghost icon" (click)="settingsOpen.set(false)" [attr.aria-label]="t('settings.close')">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
         </header>
         <div class="dlg-body">
           <section class="dlg-section">
@@ -596,7 +804,15 @@
               <span class="label">{{ t('settings.language') }}</span>
               <div class="segmented block" role="radiogroup" [attr.aria-label]="t('settings.language')">
                 @for (l of langs; track l.code) {
-                  <button role="radio" [attr.aria-checked]="i18n.lang() === l.code" [class.on]="i18n.lang() === l.code" (click)="i18n.lang.set(l.code)" [attr.lang]="l.code">{{ l.label }}</button>
+                <button
+                  role="radio"
+                  [attr.aria-checked]="i18n.lang() === l.code"
+                  [class.on]="i18n.lang() === l.code"
+                  (click)="i18n.lang.set(l.code)"
+                  [attr.lang]="l.code"
+                >
+                  {{ l.label }}
+                </button>
                 }
               </div>
             </div>
@@ -609,7 +825,7 @@
                 <label for="s-rw">{{ t('riwaya.label') }}</label>
                 <select id="s-rw" class="select" (change)="s.updateAnalyze({ riwaya: $any($event.target).value })">
                   @for (r of riwayat; track r) {
-                    <option [value]="r" [selected]="an.riwaya === r">{{ t('riwaya.' + r) }}</option>
+                  <option [value]="r" [selected]="an.riwaya === r">{{ t('riwaya.' + r) }}</option>
                   }
                 </select>
                 <span class="help">{{ t('riwaya.help') }}</span>

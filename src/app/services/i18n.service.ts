@@ -12,7 +12,8 @@ const fr = {
   'files.none': 'Aucun fichier pour l’instant.',
   'empty.dragHint': 'ou glissez-les ici · MP3, WAV, M4A, OGG, FLAC…',
   'export.verifyFix': 'Vérifier et corriger chaque fichier',
-  'export.verifyFixHelp': 'Chaque fichier exporté est réécouté ; une coupure mal placée est corrigée et le fichier refait.',
+  'export.verifyFixHelp':
+    'Chaque fichier exporté est réécouté ; une coupure mal placée est corrigée et le fichier refait.',
   'export.timingsJson': 'Fichier des minutages (JSON)',
   'files.added': '{n} fichier(s) ajouté(s)',
   'files.noneAdded': 'Aucun nouveau fichier audio',
@@ -20,7 +21,7 @@ const fr = {
 
   'status.idle': 'Prêt à analyser',
   'status.missing': 'Fichier introuvable : déplacé ou supprimé',
-  'status.ready': '{n} segments · {surah}',
+  'status.ready': '{n} versets · {surah}',
   'status.exported': '{n} fichiers exportés',
   'status.exportedTimings': 'Minutages exportés',
   'status.error': 'Erreur',
@@ -28,8 +29,8 @@ const fr = {
   'stage.queued': 'En attente',
   'stage.decode': 'Lecture du fichier',
   'stage.pauses': 'Repérage des pauses',
-  'stage.model': 'Chargement du modèle Tarteel',
-  'stage.modelDl': 'Téléchargement du modèle Tarteel · {p} %',
+  'stage.model': 'Chargement du modèle de reconnaissance',
+  'stage.modelDl': 'Téléchargement du modèle de reconnaissance · {p} %',
   'stage.asr': 'Transcription',
   'stage.align': 'Alignement sur le texte',
   'stage.ctc': 'Alignement fin',
@@ -42,11 +43,22 @@ const fr = {
 
   'action.analyze': 'Analyser',
   'action.retry': 'Réessayer',
+  'action.removeFile': 'Retirer de la liste',
+  'toast.exportFail': 'Export impossible. {msg}',
+  'error.missing': 'Fichier introuvable : déplacé ou supprimé',
+  'error.missingHelp': 'Remettez le fichier à son emplacement d’origine, ou retirez-le de la liste.',
+  'error.unreadable': 'Fichier audio illisible ou endommagé',
+  'error.unreadableHelp': 'Vérifiez que le fichier s’ouvre dans un lecteur audio, puis réessayez.',
+  'error.noRecitation': 'Aucune récitation reconnue',
+  'error.noRecitationHelp':
+    'Le Coran n’a pas été reconnu dans ce fichier. Vérifiez qu’il s’agit bien d’une récitation, assez audible.',
+  'error.other': 'Erreur : {msg}',
+  'error.otherHelp': 'Réessayez. Si le problème continue, essayez avec un autre fichier.',
   'action.cancel': 'Annuler',
   'action.openDir': 'Ouvrir le dossier',
   'action.export': 'Exporter {n} versets',
   'progress.explain':
-    'Le fichier est découpé aux pauses, chaque morceau est transcrit par le modèle Tarteel, puis le texte est aligné sur le Coran pour trouver la sourate et chaque verset.',
+    'Le modèle de reconnaissance écoute la récitation lettre par lettre, la compare au texte du Coran pour trouver la sourate, puis coupe chaque verset dans les pauses.',
 
   'player.prev': 'Verset précédent',
   'player.next': 'Verset suivant',
@@ -86,7 +98,8 @@ const fr = {
 
   'how.note': 'Les modèles d’IA sont fournis avec l’application : tout fonctionne sans connexion.',
   'empty.title': 'Découpez une récitation, verset par verset',
-  'empty.text': 'Déposez un ou plusieurs fichiers audio de n’importe quelle sourate. L’IA reconnaît la récitation et place chaque coupure.',
+  'empty.text':
+    'Déposez un ou plusieurs fichiers audio de n’importe quelle sourate. L’IA reconnaît la récitation et place chaque coupure.',
   'empty.pick': 'Choisir des fichiers',
 
   'issue.whole': 'Verset entier',
@@ -144,20 +157,23 @@ const fr = {
   'list.sep': ', ',
   'missing.placeHelp': 'Placer le verset {key} à la tête de lecture',
   'missing.absent': 'Absent',
-  'missing.absentHelp': 'Ce verset n\'est pas dans l\'enregistrement : ne plus le signaler',
+  'missing.absentHelp': "Ce verset n'est pas dans l'enregistrement : ne plus le signaler",
   'missing.allAbsent': 'Tous absents',
-  'missing.absentCount': '{n} verset(s) marqué(s) absent(s) de l\'enregistrement',
+  'missing.absentCount': "{n} verset(s) marqué(s) absent(s) de l'enregistrement",
   'missing.undoAbsent': 'Annuler',
   'toast.placeFail': 'Mettez la tête de lecture dans un verset voisin de {key}, là où il commence ou finit.',
   'verse.manual': 'manuel',
   'verse.manualHelp': 'Segment ajouté à la main',
   'list.problems': '{n} passage(s) à écouter',
   'list.problemAt': 'Passage {k}/{n}',
-  'list.problemsHelp': 'Écoute le prochain passage douteux (coupure incertaine, verset signalé ou peu reconnu). N : suivant · Maj+N : précédent',
+  'list.problemsHelp':
+    'Écoute le prochain passage douteux (coupure incertaine, verset signalé ou peu reconnu). N : suivant · Maj+N : précédent',
   'export.loudness': 'Volume égal (−16 LUFS)',
-  'export.loudnessHelp': 'Même gain pour tous les versets du fichier : volume homogène d’un récitateur à l’autre, crête ≤ −1 dB',
+  'export.loudnessHelp':
+    'Même gain pour tous les versets du fichier : volume homogène d’un récitateur à l’autre, crête ≤ −1 dB',
   'export.trim': 'Resserrer les silences',
-  'export.trimHelp': 'Retire le silence au début et à la fin de chaque verset (0,1 s gardée avant la voix, 0,25 s après)',
+  'export.trimHelp':
+    'Retire le silence au début et à la fin de chaque verset (0,1 s gardée avant la voix, 0,25 s après)',
   'nav.add': 'Ajouter',
   'nav.addFiles': 'Fichiers audio…',
   'nav.addFolder': 'Un dossier…',
@@ -191,9 +207,11 @@ const fr = {
   'col.state': 'État',
   'col.text': 'Texte',
   'idle.title': 'Prêt à analyser',
-  'idle.text': 'L’IA repère la sourate, puis place chaque coupure. Vous pourrez tout écouter et ajuster avant d’exporter.',
+  'idle.text':
+    'L’IA repère la sourate, puis place chaque coupure. Vous pourrez tout écouter et ajuster avant d’exporter.',
   'shortcuts.title': 'Raccourcis',
-  'shortcuts.list': 'Espace : lecture · ↑ ↓ : verset · [ ] : début / fin à la tête de lecture · N : passage à écouter · Ctrl+Z : annuler',
+  'shortcuts.list':
+    'Espace : lecture · ↑ ↓ : verset · [ ] : début / fin à la tête de lecture · N : passage à écouter · Ctrl+Z : annuler',
 };
 
 export type Key = keyof typeof fr;
@@ -216,7 +234,7 @@ const en: Record<Key, string> = {
 
   'status.idle': 'Ready to analyze',
   'status.missing': 'File not found: moved or deleted',
-  'status.ready': '{n} segments · {surah}',
+  'status.ready': '{n} verses · {surah}',
   'status.exported': '{n} files exported',
   'status.exportedTimings': 'Timings exported',
   'status.error': 'Error',
@@ -224,8 +242,8 @@ const en: Record<Key, string> = {
   'stage.queued': 'Waiting',
   'stage.decode': 'Reading the file',
   'stage.pauses': 'Finding pauses',
-  'stage.model': 'Loading the Tarteel model',
-  'stage.modelDl': 'Downloading the Tarteel model · {p} %',
+  'stage.model': 'Loading the recognition model',
+  'stage.modelDl': 'Downloading the recognition model · {p} %',
   'stage.asr': 'Transcribing',
   'stage.align': 'Matching to the text',
   'stage.ctc': 'Fine alignment',
@@ -238,11 +256,22 @@ const en: Record<Key, string> = {
 
   'action.analyze': 'Analyze',
   'action.retry': 'Retry',
+  'action.removeFile': 'Remove from list',
+  'toast.exportFail': 'Export failed. {msg}',
+  'error.missing': 'File not found: moved or deleted',
+  'error.missingHelp': 'Put the file back where it was, or remove it from the list.',
+  'error.unreadable': 'Unreadable or damaged audio file',
+  'error.unreadableHelp': 'Check that the file opens in an audio player, then try again.',
+  'error.noRecitation': 'No recitation recognized',
+  'error.noRecitationHelp':
+    'No Quran recitation was recognized in this file. Check that it is a recitation and loud enough.',
+  'error.other': 'Error: {msg}',
+  'error.otherHelp': 'Try again. If the problem continues, try another file.',
   'action.cancel': 'Cancel',
   'action.openDir': 'Open folder',
   'action.export': 'Export {n} verses',
   'progress.explain':
-    'The file is cut at pauses, each piece is transcribed by the Tarteel model, then the text is matched to the Quran to find the surah and each verse.',
+    'The recognition model listens to the recitation letter by letter, matches it to the Quran text to find the surah, then cuts each verse at the pauses.',
 
   'player.prev': 'Previous verse',
   'player.next': 'Next verse',
@@ -340,7 +369,7 @@ const en: Record<Key, string> = {
   'list.sep': ', ',
   'missing.placeHelp': 'Place verse {key} at the playhead',
   'missing.absent': 'Absent',
-  'missing.absentHelp': 'This verse isn\'t in the recording: stop flagging it',
+  'missing.absentHelp': "This verse isn't in the recording: stop flagging it",
   'missing.allAbsent': 'All absent',
   'missing.absentCount': '{n} verse(s) marked absent from the recording',
   'missing.undoAbsent': 'Undo',
@@ -349,9 +378,11 @@ const en: Record<Key, string> = {
   'verse.manualHelp': 'Segment added by hand',
   'list.problems': '{n} passage(s) to listen to',
   'list.problemAt': 'Passage {k}/{n}',
-  'list.problemsHelp': 'Plays the next doubtful passage (uncertain cut, flagged or poorly recognized verse). N: next · Shift+N: previous',
+  'list.problemsHelp':
+    'Plays the next doubtful passage (uncertain cut, flagged or poorly recognized verse). N: next · Shift+N: previous',
   'export.loudness': 'Even volume (−16 LUFS)',
-  'export.loudnessHelp': 'Same gain for every verse of the file: consistent volume from one reciter to another, peak ≤ −1 dB',
+  'export.loudnessHelp':
+    'Same gain for every verse of the file: consistent volume from one reciter to another, peak ≤ −1 dB',
   'export.trim': 'Tighten silences',
   'export.trimHelp': 'Removes silence at the start and end of each verse (0.1 s kept before the voice, 0.25 s after)',
   'nav.add': 'Add',
@@ -387,7 +418,8 @@ const en: Record<Key, string> = {
   'col.state': 'Status',
   'col.text': 'Text',
   'idle.title': 'Ready to analyze',
-  'idle.text': 'The AI finds the surah, then places every cut. You can listen to everything and adjust before exporting.',
+  'idle.text':
+    'The AI finds the surah, then places every cut. You can listen to everything and adjust before exporting.',
   'shortcuts.title': 'Shortcuts',
   'shortcuts.list': 'Space: play · ↑ ↓: verse · [ ]: start / end at playhead · N: next passage to check · Ctrl+Z: undo',
 };
@@ -410,7 +442,7 @@ const ar: Record<Key, string> = {
 
   'status.idle': 'جاهز للتحليل',
   'status.missing': 'الملف غير موجود: نُقل أو حُذف',
-  'status.ready': 'المقاطع: {n} · {surah}',
+  'status.ready': 'الآيات: {n} · {surah}',
   'status.exported': 'الملفات المصدَّرة: {n}',
   'status.exportedTimings': 'صُدِّرت التوقيتات',
   'status.error': 'خطأ',
@@ -418,8 +450,8 @@ const ar: Record<Key, string> = {
   'stage.queued': 'في الانتظار',
   'stage.decode': 'قراءة الملف',
   'stage.pauses': 'تحديد الوقفات',
-  'stage.model': 'تحميل نموذج ترتيل',
-  'stage.modelDl': 'تنزيل نموذج ترتيل · {p} %',
+  'stage.model': 'تحميل نموذج التعرّف',
+  'stage.modelDl': 'تنزيل نموذج التعرّف · {p} %',
   'stage.asr': 'تفريغ التلاوة',
   'stage.align': 'المطابقة مع النص',
   'stage.ctc': 'المحاذاة الدقيقة',
@@ -432,10 +464,21 @@ const ar: Record<Key, string> = {
 
   'action.analyze': 'تحليل',
   'action.retry': 'إعادة المحاولة',
+  'action.removeFile': 'إزالة من القائمة',
+  'toast.exportFail': 'تعذّر التصدير. {msg}',
+  'error.missing': 'الملف غير موجود: نُقل أو حُذف',
+  'error.missingHelp': 'أعد الملف إلى مكانه الأصلي، أو أزله من القائمة.',
+  'error.unreadable': 'ملف صوتي غير مقروء أو تالف',
+  'error.unreadableHelp': 'تحقق من أن الملف يعمل في مشغّل صوتي، ثم أعد المحاولة.',
+  'error.noRecitation': 'لم يُتعرَّف على تلاوة',
+  'error.noRecitationHelp': 'لم يُتعرَّف على القرآن في هذا الملف. تحقق من أنه تلاوة بصوت مسموع بوضوح.',
+  'error.other': 'خطأ: {msg}',
+  'error.otherHelp': 'أعد المحاولة. إن استمرت المشكلة فجرّب ملفًا آخر.',
   'action.cancel': 'إلغاء',
   'action.openDir': 'فتح المجلد',
   'action.export': 'تصدير الآيات ({n})',
-  'progress.explain': 'يُقسَّم الملف عند الوقفات، ويُفرَّغ كل جزء بنموذج ترتيل، ثم يُطابَق النص مع القرآن لتحديد السورة وكل آية.',
+  'progress.explain':
+    'يستمع نموذج التعرّف إلى التلاوة حرفًا حرفًا، ويطابقها مع نص القرآن لتحديد السورة، ثم يقطع كل آية عند الوقفات.',
 
   'player.prev': 'الآية السابقة',
   'player.next': 'الآية التالية',
@@ -542,7 +585,8 @@ const ar: Record<Key, string> = {
   'verse.manualHelp': 'مقطع أُضيف يدويًا',
   'list.problems': 'مواضع للاستماع: {n}',
   'list.problemAt': 'الموضع {k}/{n}',
-  'list.problemsHelp': 'يشغّل الموضع المشكوك فيه التالي (قطع غير مؤكد، أو آية مُشار إليها أو ضعيفة التعرّف). N: التالي · Shift+N: السابق',
+  'list.problemsHelp':
+    'يشغّل الموضع المشكوك فيه التالي (قطع غير مؤكد، أو آية مُشار إليها أو ضعيفة التعرّف). N: التالي · Shift+N: السابق',
   'export.loudness': 'مستوى صوت موحَّد (−16 LUFS)',
   'export.loudnessHelp': 'الكسب نفسه لكل آيات الملف: صوت متجانس من قارئ إلى آخر، والذروة ≤ −1 dB',
   'export.trim': 'تضييق السكتات',
@@ -582,7 +626,8 @@ const ar: Record<Key, string> = {
   'idle.title': 'جاهز للتحليل',
   'idle.text': 'يحدد الذكاء الاصطناعي السورة ثم يضع كل فاصل. يمكنك الاستماع إلى كل شيء وتعديله قبل التصدير.',
   'shortcuts.title': 'اختصارات',
-  'shortcuts.list': 'مسافة: تشغيل · ↑ ↓: آية · [ ]: البداية / النهاية عند المؤشر · N: المقطع التالي للاستماع · Ctrl+Z: تراجع',
+  'shortcuts.list':
+    'مسافة: تشغيل · ↑ ↓: آية · [ ]: البداية / النهاية عند المؤشر · N: المقطع التالي للاستماع · Ctrl+Z: تراجع',
 };
 
 const DICTS: Record<Lang, Record<Key, string>> = { fr, en, ar };

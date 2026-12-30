@@ -26,9 +26,19 @@ export async function verifyFiles(
       out.push({ ...f, heard, ...judge(heard, f.surah, f.ayah, f.withBasmala, q) });
     } catch (e) {
       if (signal.aborted) throw e;
-      out.push({ surah: f.surah, ayah: f.ayah, file: f.file, status: 'error', detail: `Lecture impossible : ${e instanceof Error ? e.message : e}`, issues: [{ k: 'unreadable' }], heard: '' });
+      out.push({
+        surah: f.surah,
+        ayah: f.ayah,
+        file: f.file,
+        status: 'error',
+        detail: `Lecture impossible : ${e instanceof Error ? e.message : e}`,
+        issues: [{ k: 'unreadable' }],
+        heard: '',
+      });
     }
-    progress((i + 1) / req.files.length, `Vérification ${i + 1}/${req.files.length}`, { count: [i + 1, req.files.length] });
+    progress((i + 1) / req.files.length, `Vérification ${i + 1}/${req.files.length}`, {
+      count: [i + 1, req.files.length],
+    });
   }
   return out;
 }
@@ -50,15 +60,26 @@ async function transcribeFile(file: string, model: AsrModel, asr: Asr, signal: A
 }
 
 /** Compare la transcription au verset attendu (mots du Coran couverts, en plus ou en moins) */
-export function judge(heard: string, surah: number, ayah: number, withBasmala: boolean, q: QuranText): Pick<VerifyItem, 'status' | 'detail' | 'issues'> {
+export function judge(
+  heard: string,
+  surah: number,
+  ayah: number,
+  withBasmala: boolean,
+  q: QuranText,
+): Pick<VerifyItem, 'status' | 'detail' | 'issues'> {
   const startKey = withBasmala && surah !== 1 && surah !== 9 ? `${surah}:0` : `${surah}:${ayah}`;
-  const expStart = q.verseStart.get(startKey);
+  let expStart = q.verseStart.get(startKey);
   const expEnd = (q.verseStart.get(`${surah}:${ayah}`) ?? 0) + (q.verseLength.get(`${surah}:${ayah}`) ?? 0);
   if (expStart === undefined) return { status: 'error', detail: 'Verset inconnu', issues: [{ k: 'unknown' }] };
   const x = stripExtras(splitWords(heard));
-  if (!x.length) return { status: 'error', detail: 'Aucune récitation entendue dans le fichier', issues: [{ k: 'silent' }] };
+  if (!x.length)
+    return { status: 'error', detail: 'Aucune récitation entendue dans le fichier', issues: [{ k: 'silent' }] };
   const m = alignChunk(x, q, expStart, 10, expEnd - expStart + 10);
-  if (!m || m.qe <= m.qs || m.cost > 0.5) return { status: 'error', detail: 'Le texte entendu ne correspond pas à ce verset', issues: [{ k: 'mismatch' }] };
+  if (!m || m.qe <= m.qs || m.cost > 0.5)
+    return { status: 'error', detail: 'Le texte entendu ne correspond pas à ce verset', issues: [{ k: 'mismatch' }] };
+  // Basmala collée au verset 1 mais non entendue : elle est dans le fichier par construction (souvent
+  // dite plus bas que le reste) ; seul le verset lui-même est jugé, pour ne pas « corriger » à tort
+  if (startKey !== `${surah}:${ayah}` && m.qs === q.verseStart.get(`${surah}:${ayah}`)) expStart = m.qs;
   const issues: string[] = [];
   const codes: VerifyIssue[] = [];
   let severe = false;
@@ -81,7 +102,12 @@ export function judge(heard: string, surah: number, ayah: number, withBasmala: b
     issues.push(`déborde de ${word(m.qe - expEnd)} sur le verset suivant`);
     severe ||= m.qe - expEnd > 1;
   }
-  if (!issues.length) return { status: m.cost <= 0.35 ? 'ok' : 'warn', detail: m.cost <= 0.35 ? 'Verset entier' : 'Verset entier, mais mal entendu par endroits', issues: [{ k: m.cost <= 0.35 ? 'whole' : 'unclear' }] };
+  if (!issues.length)
+    return {
+      status: m.cost <= 0.35 ? 'ok' : 'warn',
+      detail: m.cost <= 0.35 ? 'Verset entier' : 'Verset entier, mais mal entendu par endroits',
+      issues: [{ k: m.cost <= 0.35 ? 'whole' : 'unclear' }],
+    };
   // Un seul mot de différence au bord : souvent un mot avalé par la transcription, à écouter
   return { status: severe ? 'error' : 'warn', detail: issues.join(', '), issues: codes };
 }

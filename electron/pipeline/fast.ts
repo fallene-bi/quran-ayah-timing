@@ -12,7 +12,7 @@
  */
 import type { ChunkInfo, VerseSegment, WordTiming } from '../../shared/types';
 import { SAMPLE_RATE } from './audio';
-import { locate, stripExtras } from './align';
+import { alignChunk, locate, stripExtras, type ChunkMatch } from './align';
 import { CTC_FRAME, forcedAlign, loadCtc, runCached } from './ctc';
 import { loadNoor, noorEmissions, NOOR_FRAME, type NoorEmissions, type NoorRuntime } from './noor';
 import { splitWords, type QuranText } from './quran';
@@ -22,6 +22,8 @@ const FR = NOOR_FRAME;
 const SKIP = -9;
 const REPEAT = -14;
 const SKIP_WORDS = -20;
+/** Passage d'une sourate récitée à une autre, plus loin dans le Coran */
+const BRIDGE = -4;
 /** Mémoire du chemin limitée à ~300 Mo : faisceau plus étroit sur les très longs fichiers */
 const BACK_BUDGET = 300e6;
 
@@ -51,6 +53,8 @@ interface Unit {
   ayah: number;
   word: number;
   w: string;
+  /** Passage récité (0, 1… quand plusieurs sourates éloignées sont lues à la suite) */
+  passage: number;
 }
 
 const ISTIADHA = ['اعوذ', 'بالله', 'من', 'الشيطان', 'الرجيم'];
@@ -82,7 +86,7 @@ function heardWords(em: NoorEmissions, fromEnd: boolean, need = 24): string[] {
  * Passage récité : premier et dernier verset (index globaux de mots). Le début est pris un peu plus tôt
  * et la fin un peu plus tard que ce qui a été lu : l'alignement choisit lui-même où commencer et finir.
  */
-function findRange(em: NoorEmissions, q: QuranText, o: FastContext): { first: number; last: number; starts: number[] } | null {
+function findRange(em: NoorEmissions, q: QuranText, o: FastContext): { ranges: Range[]; starts: number[] } | null {
   const verseOf = (w: number) => q.words[w];
   let startWord: number;
   if (o.surah) {
@@ -113,26 +117,136 @@ function findRange(em: NoorEmissions, q: QuranText, o: FastContext): { first: nu
   const last = q.verseStart.get(key(ev.surah, lastAyah))! + q.verseLength.get(key(ev.surah, lastAyah))! - 1;
   // Débuts possibles : les trois premiers versets de la marge (ou le verset imposé)
   const starts: number[] = [];
-  for (let a = firstAyah; a <= Math.min(q.meta[sv.surah - 1].ayahs, firstAyah + (o.surah ? 0 : 3)); a++) starts.push(q.verseStart.get(key(sv.surah, a))!);
-  return { first, last, starts };
+  for (let a = firstAyah; a <= Math.min(q.meta[sv.surah - 1].ayahs, firstAyah + (o.surah ? 0 : 3)); a++)
+    starts.push(q.verseStart.get(key(sv.surah, a))!);
+  return { ranges: [{ first, last }], starts };
+}
+
+interface Range {
+  first: number;
+  last: number;
+}
+
+/**
+ * Passages récités séparément (ex. Al-Kawthar puis Al-Ikhlas, ou Al-Fatiha puis une sourate) : chaque
+ * morceau lu par le modèle est situé dans le Coran ; un morceau qui ne prolonge pas le passage en cours
+ * mais se trouve nettement ailleurs, plus loin dans le Coran, ouvre un nouveau passage.
+ * Renvoie les mots couverts (index globaux) de chaque passage, dans l'ordre.
+ */
+function findPassages(em: NoorEmissions, q: QuranText): { a: number; b: number }[] {
+  const out: { a: number; b: number }[] = [];
+  const onlyBasmala = (m: ChunkMatch) => {
+    for (let k = m.qs; k < m.qe; k++) if (q.words[k].ayah !== 0) return false;
+    return true;
+  };
+  for (const c of em.chunks) {
+    const words = stripExtras(splitWords(c.text));
+    if (words.length < 2) continue;
+    const g = words.length >= 3 ? locate(words, q) : null;
+    const sure = g && g.match.cost <= 0.3 && g.match.matched.length >= 3 && !onlyBasmala(g.match) ? g.match : null;
+    const cur = out[out.length - 1];
+    if (!cur) {
+      if (sure) out.push({ a: sure.qs, b: sure.qe - 1 });
+      continue;
+    }
+    const cont = alignChunk(words, q, cur.b + 1, 40, 30);
+    const far =
+      sure &&
+      sure.qs > cur.b + 30 &&
+      sure.cost <= 0.2 &&
+      sure.matched.length >= 4 &&
+      (!cont || cont.cost >= sure.cost + 0.25);
+    if (far) out.push({ a: sure.qs, b: sure.qe - 1 });
+    else if (cont && cont.cost <= 0.35) cur.b = Math.max(cur.b, cont.qe - 1);
+    else if (sure && sure.qs >= cur.a - 50 && sure.qs <= cur.b + 80) cur.b = Math.max(cur.b, sure.qe - 1);
+  }
+  return out;
+}
+
+/** Plusieurs passages : marges réduites entre deux passages (la transition se fait par un saut) */
+function passageRanges(
+  ps: { a: number; b: number }[],
+  q: QuranText,
+  o: FastContext,
+): { ranges: Range[]; starts: number[] } | null {
+  const ranges: Range[] = [];
+  const starts: number[] = [];
+  const at = (s: number, a: number) => q.verseStart.get(key(s, a));
+  for (let i = 0; i < ps.length; i++) {
+    let sv = { surah: q.words[ps[i].a].surah, ayah: Math.max(1, q.words[ps[i].a].ayah) };
+    const ev = q.words[ps[i].b];
+    if (i === 0 && o.surah) {
+      if (at(o.surah, o.startAyah || 1) === undefined) return null;
+      sv = { surah: o.surah, ayah: o.startAyah || 1 };
+    } else sv.ayah = Math.max(1, sv.ayah - (i === 0 ? 2 : 1));
+    const n = q.meta[ev.surah - 1].ayahs;
+    const la = Math.min(n, Math.max(1, ev.ayah) + (i === ps.length - 1 ? 3 : 1));
+    const first = at(sv.surah, sv.ayah)!;
+    const last = at(ev.surah, la)! + q.verseLength.get(key(ev.surah, la))! - 1;
+    const prev = ranges[ranges.length - 1];
+    if (prev && first <= prev.last + 1) {
+      prev.last = Math.max(prev.last, last);
+      continue;
+    }
+    if (last < first) continue;
+    ranges.push({ first, last });
+    if (i === 0)
+      for (let a = sv.ayah; a <= Math.min(q.meta[sv.surah - 1].ayahs, sv.ayah + (o.surah ? 0 : 3)); a++)
+        starts.push(at(sv.surah, a)!);
+  }
+  return ranges.length ? { ranges, starts } : null;
 }
 
 /** Texte à aligner : isti'adha facultative, puis les versets, la basmala devant chaque verset 1 (sauf sourates 1 et 9) */
-function buildUnits(q: QuranText, first: number, last: number): { units: Unit[]; initial: number[] } {
-  const units: Unit[] = ISTIADHA.map((w) => ({ surah: 0, ayah: -1, word: -1, w }));
+function buildUnits(q: QuranText, ranges: Range[]): { units: Unit[]; initial: number[] } {
+  const units: Unit[] = ISTIADHA.map((w) => ({ surah: 0, ayah: -1, word: -1, w, passage: 0 }));
   const initial = [0];
-  for (let k = first; k <= last; k++) {
-    const qw = q.words[k];
-    if (qw.ayah === 1 && qw.index === 0 && qw.surah !== 1 && qw.surah !== 9) {
-      const b = q.verseStart.get(key(qw.surah, 0))!;
-      const n = q.verseLength.get(key(qw.surah, 0))!;
-      if (k === first) initial.push(units.length);
-      for (let j = b; j < b + n; j++) units.push({ surah: qw.surah, ayah: 0, word: j, w: q.words[j].w });
+  ranges.forEach(({ first, last }, r) => {
+    for (let k = first; k <= last; k++) {
+      const qw = q.words[k];
+      if (qw.ayah === 1 && qw.index === 0 && qw.surah !== 1 && qw.surah !== 9) {
+        const b = q.verseStart.get(key(qw.surah, 0))!;
+        const n = q.verseLength.get(key(qw.surah, 0))!;
+        if (k === first && r === 0) initial.push(units.length);
+        for (let j = b; j < b + n; j++) units.push({ surah: qw.surah, ayah: 0, word: j, w: q.words[j].w, passage: r });
+      }
+      if (qw.ayah === 0) continue;
+      units.push({ surah: qw.surah, ayah: qw.ayah, word: k, w: qw.w, passage: r });
     }
-    if (qw.ayah === 0) continue;
-    units.push({ surah: qw.surah, ayah: qw.ayah, word: k, w: qw.w });
-  }
+  });
   return { units, initial };
+}
+
+/**
+ * Sauts d'un passage au suivant : de la fin de l'un des 4 derniers versets du passage vers le début
+ * de l'un des 3 premiers versets du suivant (basmala comprise). Clé : unité d'arrivée ; valeurs : unités
+ * qui suivent immédiatement la fin d'un verset de départ.
+ */
+function passageBridges(units: Unit[]): Map<number, number[]> {
+  const bridges = new Map<number, number[]>();
+  const verseStarts = (r: number) => {
+    const list: number[] = [];
+    units.forEach((u, i) => {
+      const p = units[i - 1];
+      if (
+        u.passage === r &&
+        u.ayah >= 0 &&
+        (!p || p.ayah < 0 || p.passage !== r || p.ayah !== u.ayah || p.surah !== u.surah)
+      )
+        list.push(i);
+    });
+    return list;
+  };
+  const passages = Math.max(...units.map((u) => u.passage)) + 1;
+  for (let r = 1; r < passages; r++) {
+    const boundary = units.findIndex((u) => u.passage === r);
+    const ends = [...verseStarts(r - 1).slice(1), boundary].slice(-4);
+    for (const t of verseStarts(r).slice(0, 3)) {
+      const from = ends.filter((s) => s !== t);
+      if (from.length) bridges.set(t, from);
+    }
+  }
+  return bridges;
 }
 
 interface Path {
@@ -156,13 +270,22 @@ interface Path {
  * d'un mot pendant un silence : revenir jusqu'à 45 mots en arrière (le récitateur reprend) ou sauter
  * jusqu'à 5 mots (pénalités).
  */
-function viterbi(em: NoorEmissions, tokens: string[], units: Unit[], initial: number[], endUnits: Set<number>, signal: AbortSignal): Path | null {
+function viterbi(
+  em: NoorEmissions,
+  tokens: string[],
+  units: Unit[],
+  initial: number[],
+  endUnits: Set<number>,
+  bridges: Map<number, number[]>,
+  signal: AbortSignal,
+): Path | null {
   const V = em.vocab;
   const F = em.frames;
   const id = (c: string) => tokens.indexOf(c);
   const blankTokens = [0, id('ء'), id('▁')].filter((x) => x >= 0);
   const letterTokens = new Map<string, number[]>();
-  for (let i = 0; i < tokens.length; i++) if ([...tokens[i]].length === 1 && !blankTokens.includes(i)) letterTokens.set(tokens[i], [i]);
+  for (let i = 0; i < tokens.length; i++)
+    if ([...tokens[i]].length === 1 && !blankTokens.includes(i)) letterTokens.set(tokens[i], [i]);
   // Alif souvent non prononcé (lettre de prolongation) ; ta marbuta lue t ou h
   letterTokens.set('ا', [id('ا'), ...blankTokens.filter((t) => t !== id('ء'))]);
   letterTokens.set('ه', [id('ه'), id('ت')]);
@@ -192,7 +315,8 @@ function viterbi(em: NoorEmissions, tokens: string[], units: Unit[], initial: nu
   for (let f = 0; f < F; f++) {
     const row = f * V;
     B[f] = lse(blankTokens.map((t) => em.logp[row + t]));
-    for (const { n, t } of classes.values()) E[f * C + n] = t.length === 1 ? em.logp[row + t[0]] : lse(t.map((x) => em.logp[row + x]));
+    for (const { n, t } of classes.values())
+      E[f * C + n] = t.length === 1 ? em.logp[row + t[0]] : lse(t.map((x) => em.logp[row + x]));
   }
   const cls = Int32Array.from(letters, (l) => l.cls);
 
@@ -238,6 +362,12 @@ function viterbi(em: NoorEmissions, tokens: string[], units: Unit[], initial: nu
           if (y < pl) break;
           if (prev[y] + SKIP_WORDS > b) ((b = prev[y] + SKIP_WORDS), (j = y - x));
         }
+        const br = bridges.get(i);
+        if (br)
+          for (const k of br) {
+            const y = wordStart[k];
+            if (prev[y] + BRIDGE > b) ((b = prev[y] + BRIDGE), (j = y - x));
+          }
       }
       const val = b + (isLetter ? E[eRow + cls[(x - 1) >> 1]] : B[f]);
       cur[x] = val;
@@ -325,7 +455,8 @@ function silenceIn(rms: Float32Array, th: number, hi: number, a: number, b: numb
   if (g[1] >= 5) return g;
   // Pas de vrai silence : creux nettement plus bas que la voix
   let mn = Infinity;
-  for (let f = a + 2; f <= b - 2; f++) mn = Math.min(mn, (rms[f - 2] + rms[f - 1] + rms[f] + rms[f + 1] + rms[f + 2]) / 5);
+  for (let f = a + 2; f <= b - 2; f++)
+    mn = Math.min(mn, (rms[f - 2] + rms[f - 1] + rms[f] + rms[f + 1] + rms[f + 2]) / 5);
   if (mn < hi * 0.45) {
     g = run(Math.max(mn * 1.6, th));
     if (g[1] >= 4) return g;
@@ -344,6 +475,7 @@ interface Seg {
   skipped: number;
   heard: boolean;
   restart: number;
+  passage: number;
   /** Trames (première, dernière) de chaque mot, par rang dans le verset */
   words: [number, number][];
 }
@@ -357,11 +489,15 @@ export async function analyzeFast(pcm: Float32Array, q: QuranText, ctx: FastCont
   } catch {
     return null;
   }
-  const em = await noorEmissions(rt, pcm, ctx.signal, (f) => ctx.progress('asr', f, `Lecture des lettres ${Math.round(f * 100)} %`));
+  const em = await noorEmissions(rt, pcm, ctx.signal, (f) =>
+    ctx.progress('asr', f, `Lecture des lettres ${Math.round(f * 100)} %`),
+  );
   ctx.progress('align', 0, 'Alignement sur le texte');
-  const range = findRange(em, q, ctx);
+  const passages = findPassages(em, q);
+  const range = passages.length >= 2 ? passageRanges(passages, q, ctx) : findRange(em, q, ctx);
   if (!range) return null;
-  const { units, initial } = buildUnits(q, range.first, range.last);
+  const { units, initial } = buildUnits(q, range.ranges);
+  const bridges = passageBridges(units);
   for (const s of range.starts) {
     const i = units.findIndex((u) => u.word === s);
     if (i >= 0 && !initial.includes(i)) initial.push(i);
@@ -371,9 +507,14 @@ export async function analyzeFast(pcm: Float32Array, q: QuranText, ctx: FastCont
   const lastVerses = [...new Set(units.filter((u) => u.ayah > 0).map((u) => key(u.surah, u.ayah)))].slice(-4);
   units.forEach((u, i) => {
     const next = units[i + 1];
-    if (u.ayah > 0 && lastVerses.includes(key(u.surah, u.ayah)) && (!next || next.ayah !== u.ayah || next.surah !== u.surah)) endUnits.add(i);
+    if (
+      u.ayah > 0 &&
+      lastVerses.includes(key(u.surah, u.ayah)) &&
+      (!next || next.ayah !== u.ayah || next.surah !== u.surah)
+    )
+      endUnits.add(i);
   });
-  const path = viterbi(em, rt.tokens, units, initial, endUnits, ctx.signal);
+  const path = viterbi(em, rt.tokens, units, initial, endUnits, bridges, ctx.signal);
   if (!path || path.score < -1.2) return null;
 
   // ——— Versets entendus : première et dernière lettre, score, mots ———
@@ -392,9 +533,26 @@ export async function analyzeFast(pcm: Float32Array, q: QuranText, ctx: FastCont
     let s = byKey.get(kk);
     if (!s) {
       // Un verset n'est retenu qu'à sa première apparition dans l'ordre (les reprises le prolongent)
-      if (segs.length && q.words[q.verseStart.get(kk)!] && u.surah * 1000 + u.ayah < segs[segs.length - 1].surah * 1000 + segs[segs.length - 1].ayah) continue;
+      if (
+        segs.length &&
+        q.words[q.verseStart.get(kk)!] &&
+        u.surah * 1000 + u.ayah < segs[segs.length - 1].surah * 1000 + segs[segs.length - 1].ayah
+      )
+        continue;
       const n = q.verseLength.get(kk) ?? 0;
-      s = { surah: u.surah, ayah: u.ayah, first: -1, last: -1, score: 0, letters: 0, skipped: 0, heard: true, restart: -1, words: Array.from({ length: n }, () => [-1, -1] as [number, number]) };
+      s = {
+        surah: u.surah,
+        ayah: u.ayah,
+        first: -1,
+        last: -1,
+        score: 0,
+        letters: 0,
+        skipped: 0,
+        heard: true,
+        restart: -1,
+        passage: u.passage,
+        words: Array.from({ length: n }, () => [-1, -1] as [number, number]),
+      };
       byKey.set(kk, s);
       segs.push(s);
     }
@@ -439,7 +597,7 @@ export async function analyzeFast(pcm: Float32Array, q: QuranText, ctx: FastCont
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
     const p = out[out.length - 1];
-    if (p && p.surah === s.surah && s.ayah > p.ayah + 1 && s.ayah > 0) {
+    if (p && p.surah === s.surah && p.passage === s.passage && s.ayah > p.ayah + 1 && s.ayah > 0) {
       const miss: number[] = [];
       for (let a = Math.max(1, p.ayah + 1); a < s.ayah; a++) miss.push(a);
       const a0 = p.last + 6;
@@ -448,7 +606,19 @@ export async function analyzeFast(pcm: Float32Array, q: QuranText, ctx: FastCont
       miss.forEach((a, j) => {
         const first = Math.round(a0 + (span * j) / miss.length) + 2;
         const last = Math.round(a0 + (span * (j + 1)) / miss.length) - 2;
-        out.push({ surah: s.surah, ayah: a, first, last, score: -99, letters: 0, skipped: 0, heard: false, restart: -1, words: [] });
+        out.push({
+          surah: s.surah,
+          ayah: a,
+          first,
+          last,
+          score: -99,
+          letters: 0,
+          skipped: 0,
+          heard: false,
+          restart: -1,
+          passage: s.passage,
+          words: [],
+        });
       });
     }
     if (!p || order(s) > order(p)) out.push(s);
@@ -459,20 +629,44 @@ export async function analyzeFast(pcm: Float32Array, q: QuranText, ctx: FastCont
   const sorted = Float32Array.from(em.rms).sort();
   const hi = sorted[Math.floor(em.frames * 0.8)];
   const th = Math.max(sorted[Math.floor(em.frames * 0.05)] * 2, hi * 0.08);
-  // Basmala dite très bas, que le modèle n'a pas lue : la voix (≥ 0,8 s) avant le verset 1 est la basmala
-  {
-    const s0 = out[0];
-    if (s0.ayah === 1 && s0.surah !== 1 && s0.surah !== 9 && s0.first > 50) {
-      let a = -1;
-      let b = -1;
-      let n = 0;
-      for (let f = Math.max(0, before + 1); f < s0.first - 10; f++)
-        if (em.rms[f] >= th) {
-          if (a < 0) a = f;
-          b = f;
-          n++;
-        }
-      if (n >= 40) out.unshift({ surah: s0.surah, ayah: 0, first: a, last: b, score: -1, letters: 0, skipped: 0, heard: true, restart: -1, words: [] });
+  // Basmala que le modèle n'a pas lue (dite très bas, ou entre deux sourates) : la voix (≥ 0,8 s) juste
+  // avant un verset 1, séparée de ce qui précède par un silence (≥ 0,2 s), est la basmala
+  for (let i = 0; i < out.length; i++) {
+    const s = out[i];
+    const p = out[i - 1];
+    if (s.ayah !== 1 || s.surah === 1 || s.surah === 9 || (p && p.surah === s.surah) || s.first <= 50) continue;
+    const floor = p ? p.last + 10 : Math.max(0, before + 1);
+    let a = -1;
+    let b = -1;
+    let n = 0;
+    let quiet = 0;
+    let apart = !p;
+    for (let f = s.first - 10; f >= floor; f--) {
+      if (em.rms[f] >= th) {
+        if (b < 0) b = f;
+        a = f;
+        n++;
+        quiet = 0;
+      } else if (b >= 0 && ++quiet >= 10 && p) {
+        apart = true;
+        break;
+      }
+    }
+    if (n >= 40 && apart) {
+      out.splice(i, 0, {
+        surah: s.surah,
+        ayah: 0,
+        first: a,
+        last: b,
+        score: -1,
+        letters: 0,
+        skipped: 0,
+        heard: true,
+        restart: -1,
+        passage: s.passage,
+        words: [],
+      });
+      i++;
     }
   }
   /** Début du verset `s` après la dernière lettre `pe` du précédent : 0,35 s avant la voix (au plus la moitié du silence) */
@@ -543,7 +737,14 @@ export async function analyzeFast(pcm: Float32Array, q: QuranText, ctx: FastCont
     const inside = out.filter((s) => s.heard && s.last >= c.from && s.first < c.to);
     const a = inside[0];
     const b = inside[inside.length - 1];
-    return { start: c.from * FR, end: c.to * FR, text: c.text, from: a ? [a.surah, a.ayah, 0] : null, to: b ? [b.surah, b.ayah, 0] : null, cost: 0 };
+    return {
+      start: c.from * FR,
+      end: c.to * FR,
+      text: c.text,
+      from: a ? [a.surah, a.ayah, 0] : null,
+      to: b ? [b.surah, b.ayah, 0] : null,
+      cost: 0,
+    };
   });
   return { verses, chunks, score: path.score, checked, changed };
 }
@@ -560,7 +761,13 @@ function heardText(em: NoorEmissions, tokens: string[], a: number, b: number): s
   return text.replace(/\s+/g, ' ').trim();
 }
 
-function wordTimings(display: string[], frames: [number, number][], v: VerseSegment, q: QuranText, s: Seg): WordTiming[] {
+function wordTimings(
+  display: string[],
+  frames: [number, number][],
+  v: VerseSegment,
+  q: QuranText,
+  s: Seg,
+): WordTiming[] {
   const r = (t: number) => Math.round(t * 1000) / 1000;
   const words = frames.map(([a, b], k) => ({
     w: display[k] ?? q.words[q.verseStart.get(key(s.surah, s.ayah))! + k]?.w ?? '',
@@ -582,7 +789,17 @@ function wordTimings(display: string[], frames: [number, number][], v: VerseSegm
  * texte limité à 25 mots de part et d'autre). S'il est sûr et en désaccord (> 0,36 s), son placement
  * l'emporte ; s'il n'est pas sûr, le verset est marqué à vérifier.
  */
-async function confirmStarts(pcm: Float32Array, q: QuranText, segs: Seg[], verses: VerseSegment[], doubt: number[], em: NoorEmissions, th: number, hi: number, ctx: FastContext) {
+async function confirmStarts(
+  pcm: Float32Array,
+  q: QuranText,
+  segs: Seg[],
+  verses: VerseSegment[],
+  doubt: number[],
+  em: NoorEmissions,
+  th: number,
+  hi: number,
+  ctx: FastContext,
+) {
   const rt = await loadCtc(ctx.cacheDir);
   const H = 2.6;
   const duration = pcm.length / SAMPLE_RATE;
@@ -606,7 +823,11 @@ async function confirmStarts(pcm: Float32Array, q: QuranText, segs: Seg[], verse
     // Le verset précédent est souvent la basmala ou un verset d'une autre sourate : texte pris dans l'ordre du Coran
     const from = Math.max(0, Math.min(...starts) - 25);
     const to = Math.min(q.words.length, Math.max(...starts) + 25);
-    const em2 = await runCached(rt, pcm.slice(Math.floor(w.from * SAMPLE_RATE), Math.ceil(w.to * SAMPLE_RATE)), ctx.cacheDir);
+    const em2 = await runCached(
+      rt,
+      pcm.slice(Math.floor(w.from * SAMPLE_RATE), Math.ceil(w.to * SAMPLE_RATE)),
+      ctx.cacheDir,
+    );
     const al = forcedAlign(rt, em2, q, from, to, true);
     const sure = !!al && al.score > -2.5;
     const pos = new Map(al ? al.words.map((x) => [x.word, x]) : []);
@@ -634,7 +855,13 @@ async function confirmStarts(pcm: Float32Array, q: QuranText, segs: Seg[], verse
       const [ga, gl] = silenceIn(em.rms, th, hi, Math.max(0, pe + 1), Math.max(0, f2));
       const cut = gl >= 4 ? (ga + gl) * FR - Math.min((gl * FR) / 2, 0.35) : ((pe + 1 + f2) / 2) * FR;
       const old = v.start;
-      v.start = Math.round(cut * 1000) / 1000;
+      const start = Math.round(cut * 1000) / 1000;
+      // Jamais avant le début du verset précédent ni après la fin de celui-ci : désaccord, à vérifier
+      if ((i > 0 && start < verses[i - 1].start + 0.2) || start > v.end - 0.2) {
+        v.check = true;
+        continue;
+      }
+      v.start = start;
       if (i > 0 && Math.abs(verses[i - 1].end - old) < 0.002) verses[i - 1].end = v.start;
       v.method = 'ctc';
       if (al!.score < -0.8) v.check = true;

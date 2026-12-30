@@ -88,7 +88,8 @@ const DEFAULTS: Settings = {
   },
 };
 
-const AUDIO_EXT = /\.(mp3|mpeg|mpga|mp2|wav|m4a|m4b|aac|ogg|oga|opus|flac|wma|aif|aiff|caf|webm|weba|mp4|mkv|mka|amr|3gp)$/i;
+const AUDIO_EXT =
+  /\.(mp3|mpeg|mpga|mp2|wav|m4a|m4b|aac|ogg|oga|opus|flac|wma|aif|aiff|caf|webm|weba|mp4|mkv|mka|amr|3gp)$/i;
 
 /** Retouches regroupées : plusieurs changements rapprochés (glisser une coupure) = une seule étape */
 const HISTORY_GROUP_MS = 600;
@@ -148,7 +149,14 @@ export class SplitterService {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Settings>;
       // Seules la lecture (riwaya) et les options d'export visibles restent réglables : le reste
       // reprend toujours la valeur la plus sûre, même si une ancienne version l'avait changé.
-      const fixedAnalyze = { model: DEFAULTS.analyze.model, surah: 0, startAyah: 1, minPause: DEFAULTS.analyze.minPause, ctc: true, words: true };
+      const fixedAnalyze = {
+        model: DEFAULTS.analyze.model,
+        surah: 0,
+        startAyah: 1,
+        minPause: DEFAULTS.analyze.minPause,
+        ctc: true,
+        words: true,
+      };
       const ex = { ...DEFAULTS.export, ...saved.export };
       const timings = ex.timings.includes('json') ? (['json'] as const) : [];
       return {
@@ -182,7 +190,13 @@ export class SplitterService {
       jobs: jobs.map((j) => {
         // Un calcul en cours ne survit pas à la fermeture : le fichier redevient « à analyser » / « prêt »
         const status: JobStatus =
-          j.status === 'queued' || j.status === 'analyzing' ? (j.result ? 'ready' : 'idle') : j.status === 'exporting' ? 'ready' : j.status;
+          j.status === 'queued' || j.status === 'analyzing'
+            ? j.result
+              ? 'ready'
+              : 'idle'
+            : j.status === 'exporting'
+              ? 'ready'
+              : j.status;
         return { ...j, status, progress: idle(), words: undefined, verifying: undefined };
       }),
     };
@@ -246,7 +260,14 @@ export class SplitterService {
     const known = new Set(this.jobs().map((j) => j.path));
     const added: FileJob[] = paths
       .filter((p) => (anyExtension || AUDIO_EXT.test(p)) && !known.has(p))
-      .map((p) => ({ id: crypto.randomUUID(), path: p, name: p.split(/[\\/]/).pop() ?? p, status: 'idle', progress: idle(), verses: [] }));
+      .map((p) => ({
+        id: crypto.randomUUID(),
+        path: p,
+        name: p.split(/[\\/]/).pop() ?? p,
+        status: 'idle',
+        progress: idle(),
+        verses: [],
+      }));
     if (!added.length) return 0;
     this.jobs.update((list) => [...list, ...added]);
     if (!this.selectedId()) this.selectedId.set(added[0].id);
@@ -273,7 +294,14 @@ export class SplitterService {
   }
 
   private onProgress(p: JobProgress) {
-    const progress: Progress = { stage: p.stage, value: p.progress, count: p.count, eta: p.eta, download: p.download, message: p.message };
+    const progress: Progress = {
+      stage: p.stage,
+      value: p.progress,
+      count: p.count,
+      eta: p.eta,
+      download: p.download,
+      message: p.message,
+    };
     if (p.stage === 'words') return this.patch(p.id, { words: progress });
     if (p.stage === 'verify' || p.stage === 'fix') return this.patch(p.id, { verifying: progress });
     if (p.stage === 'export') return this.patch(p.id, { progress });
@@ -288,34 +316,73 @@ export class SplitterService {
       ctc: [0.86, 1],
     };
     const [a, b] = weights[p.stage] ?? [0, 1];
-    this.patch(p.id, { status: p.stage === 'queued' ? 'queued' : 'analyzing', progress: { ...progress, value: a + (b - a) * p.progress } });
+    this.patch(p.id, {
+      status: p.stage === 'queued' ? 'queued' : 'analyzing',
+      progress: { ...progress, value: a + (b - a) * p.progress },
+    });
   }
 
   private errorText(e: unknown): string {
     return e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e);
   }
 
+  /** Le fichier est-il toujours à sa place ? Met à jour l'indicateur « introuvable » */
+  async checkFile(id: string): Promise<boolean> {
+    const job = this.get(id);
+    if (!job || !this.api) return false;
+    const ok = await this.api.fileExists(job.path).catch(() => true);
+    if (!ok !== !!job.missing) this.patch(id, { missing: !ok || undefined });
+    return ok;
+  }
+
+  private isMissingError(message: string) {
+    return /ENOENT|no such file/i.test(message);
+  }
+
   async analyze(id: string, override?: Partial<AnalyzeOptions>) {
     const job = this.get(id);
     if (!job || !this.api) return;
-    this.patch(id, { status: 'queued', progress: { stage: 'queued', value: 0 }, error: undefined, verify: undefined, fixed: undefined });
+    if (!(await this.checkFile(id))) return;
+    this.patch(id, {
+      status: 'queued',
+      progress: { stage: 'queued', value: 0 },
+      error: undefined,
+      verify: undefined,
+      fixed: undefined,
+    });
     try {
       const options = { ...this.settings().analyze, ...override };
       const result = await this.api.analyze(id, job.path, options);
+      // Rien du Coran reconnu : une erreur claire plutôt qu'une liste vide
+      if (!result.verses.length) {
+        this.patch(id, { status: 'error', progress: idle(), result: undefined, verses: [], error: 'NO_RECITATION' });
+        return;
+      }
       this.past.delete(id);
       this.future.delete(id);
       this.historyVersion.update((v) => v + 1);
-      this.patch(id, { status: 'ready', progress: { stage: 'done', value: 1 }, result, verses: result.verses.map((v) => ({ ...v })) });
+      this.patch(id, {
+        status: 'ready',
+        progress: { stage: 'done', value: 1 },
+        result,
+        verses: result.verses.map((v) => ({ ...v })),
+      });
       if (options.words && result.verses.length) void this.computeWords(id);
     } catch (e) {
       const message = this.errorText(e);
       const cancelled = message === 'Annulé';
-      this.patch(id, { status: cancelled ? (job.result ? 'ready' : 'idle') : 'error', progress: idle(), error: cancelled ? undefined : message });
+      this.patch(id, {
+        status: cancelled ? (job.result ? 'ready' : 'idle') : 'error',
+        progress: idle(),
+        error: cancelled ? undefined : message,
+        missing: this.isMissingError(message) || undefined,
+      });
     }
   }
 
   analyzeAll() {
-    for (const j of this.jobs()) if ((j.status === 'idle' || j.status === 'error') && !j.missing) void this.analyze(j.id);
+    for (const j of this.jobs())
+      if ((j.status === 'idle' || j.status === 'error') && !j.missing) void this.analyze(j.id);
   }
 
   cancel(id: string) {
@@ -336,7 +403,10 @@ export class SplitterService {
       const done = await this.api.computeWords({ id, path: job.path, verses: todo, riwaya: this.riwayaOf(job) });
       const key = (v: VerseSegment) => `${v.surah}:${v.ayah}:${v.start}:${v.end}`;
       const byKey = new Map(done.map((v) => [key(v), v.words]));
-      this.patch(id, (j) => ({ words: undefined, verses: j.verses.map((v) => (v.words || !byKey.get(key(v)) ? v : { ...v, words: byKey.get(key(v)) })) }));
+      this.patch(id, (j) => ({
+        words: undefined,
+        verses: j.verses.map((v) => (v.words || !byKey.get(key(v)) ? v : { ...v, words: byKey.get(key(v)) })),
+      }));
     } catch {
       this.patch(id, { words: undefined });
     }
@@ -363,7 +433,11 @@ export class SplitterService {
       const old = job.verses.find((o) => o.surah === v.surah && o.ayah === v.ayah);
       return !old || old.start !== v.start || old.end !== v.end;
     };
-    this.patch(id, { verses: verses.map((v) => (v.words && moved(v) ? { ...v, words: undefined } : v)), verify: undefined, fixed: undefined });
+    this.patch(id, {
+      verses: verses.map((v) => (v.words && moved(v) ? { ...v, words: undefined } : v)),
+      verify: undefined,
+      fixed: undefined,
+    });
   }
 
   canUndo(id: string) {
@@ -414,14 +488,20 @@ export class SplitterService {
 
   resetVerses(id: string) {
     const job = this.get(id);
-    if (job?.result) this.setVerses(id, job.result.verses.map((v) => ({ ...v })));
+    if (job?.result)
+      this.setVerses(
+        id,
+        job.result.verses.map((v) => ({ ...v })),
+      );
   }
 
   // ——— Export et vérification ———
 
-  async exportJob(id: string) {
+  /** Exporte un fichier ; renvoie le message d'erreur en cas d'échec (le découpage reste intact) */
+  async exportJob(id: string): Promise<string | undefined> {
     const job = this.get(id);
     if (!job || !this.api || !job.verses.length) return;
+    if (!(await this.checkFile(id))) return 'ENOENT';
     let options = this.settings().export;
     if (!options.outDir) {
       const dir = await this.api.pickFolder();
@@ -436,7 +516,12 @@ export class SplitterService {
       await this.computeWords(id);
     }
     const verses = this.get(id)!.verses;
-    this.patch(id, { status: 'exporting', progress: { stage: 'export', value: 0 }, verify: undefined, fixed: undefined });
+    this.patch(id, {
+      status: 'exporting',
+      progress: { stage: 'export', value: 0 },
+      verify: undefined,
+      fixed: undefined,
+    });
     try {
       const r = await this.api.exportVerses({ id, path: job.path, verses, options });
       this.patch(id, {
@@ -449,8 +534,20 @@ export class SplitterService {
       });
       if (options.verify && options.audio && options.unit === 'verse' && r.files.length) await this.verifyAndFix(id, r);
     } catch (e) {
-      this.patch(id, { status: 'error', progress: idle(), verifying: undefined, error: this.errorText(e) });
+      const message = this.errorText(e);
+      if (message === 'Annulé') {
+        this.patch(id, { status: 'ready', progress: idle(), verifying: undefined });
+        return;
+      }
+      this.patch(id, {
+        status: 'ready',
+        progress: idle(),
+        verifying: undefined,
+        missing: this.isMissingError(message) || undefined,
+      });
+      return message;
     }
+    return;
   }
 
   /** Attend la fin d'un minutage des mots déjà lancé (après l'analyse) */
@@ -476,7 +573,9 @@ export class SplitterService {
       let results = await api.verify({ id, files: exported.files, model, riwaya });
       const fixed = new Set<string>();
       for (let round = 0; round < 2 && options.autoFix; round++) {
-        const targets = results.filter((x) => x.status === 'error' && x.issues?.some((i) => FIXABLE.has(i.k))).map((x) => this.key(x));
+        const targets = results
+          .filter((x) => x.status === 'error' && x.issues?.some((i) => FIXABLE.has(i.k)))
+          .map((x) => this.key(x));
         if (!targets.length) break;
         const job = this.get(id)!;
         this.patch(id, { verifying: { stage: 'fix', value: 0 } });
@@ -484,7 +583,13 @@ export class SplitterService {
         if (!fix.changed.length) break;
         this.setVerses(id, fix.verses);
         if (this.settings().analyze.words) await this.computeWords(id);
-        const again = await api.exportVerses({ id, path: job.path, verses: this.get(id)!.verses, options, only: fix.changed });
+        const again = await api.exportVerses({
+          id,
+          path: job.path,
+          verses: this.get(id)!.verses,
+          options,
+          only: fix.changed,
+        });
         this.patch(id, { verifying: { stage: 'verify', value: 0 } });
         const recheck = await api.verify({ id, files: again.files, model, riwaya });
         const byKey = new Map(recheck.map((x) => [this.key(x), x]));
