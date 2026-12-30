@@ -8,7 +8,7 @@
 
 ## Ce que fait l'application
 
-1. **Importer** un ou plusieurs fichiers audio (MP3, WAV, M4A, OGG, FLAC…), ou un dossier entier.
+1. **Importer** : choisir **plusieurs fichiers audio à la fois** (MP3, WAV, M4A, OGG, FLAC…), ou **un dossier** dont toutes les récitations sont ajoutées (sous-dossiers compris). Les fichiers peuvent aussi être glissés dans la fenêtre.
 2. **Analyse automatique** : l'IA écoute la récitation, reconnaît la sourate et les versets récités, puis place le début et la fin de chaque verset, et de chaque mot. Aucune information à saisir : ni sourate, ni récitateur, ni verset de départ.
 3. **Contrôle** (facultatif) : écouter chaque verset, suivre le karaoké mot à mot, déplacer une frontière à la souris.
 4. **Export de l'horodatage** et, si vous le souhaitez, des fichiers audio découpés.
@@ -33,7 +33,7 @@ Extrait d'un horodatage généré pour Al-Ikhlas (`112.versets.json`, temps en s
 - **Découpe audio** en option : un fichier par verset (`001001.mp3`, format EveryAyah) ou par mot (`085001_001.mp3`), en MP3, M4A, OGG ou WAV, volume égal (−16 LUFS), silences resserrés, basmala à part, collée au verset 1 ou retirée.
 - Lectures **Hafs** (analyse rapide), **Warsh** et **Qalûn**.
 - **Vérification** de chaque verset exporté (réécouté par l'IA) et **correction automatique** des frontières douteuses.
-- Traitement d'un dossier entier en une fois.
+- **Plusieurs fichiers ou un dossier entier** en une fois : choisir plusieurs fichiers, ou un dossier (sous-dossiers compris), puis « Tout traiter » horodate chaque fichier l'un après l'autre.
 - Édition : forme d'onde, écoute verset par verset, karaoké mot à mot, ajustement des frontières (±0,1 s, glisser à la souris), versets manquants à placer, annuler / rétablir, raccourcis clavier.
 - Interface en français, anglais et arabe (de droite à gauche).
 
